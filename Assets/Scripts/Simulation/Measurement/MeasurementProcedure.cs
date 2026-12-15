@@ -45,12 +45,18 @@ namespace TechnicalAssessment.Simulation.Measurement
         [Tooltip("If off, the red probe must be on the listed red wire (swapped probes count as wrong).")]
         [SerializeField] private bool allowReversedProbes;
 
+        [Tooltip("What the meter reads with both probes on the same wire (probe and contact resistance).")]
+        [SerializeField, Min(0f)] private float contactOhms = 0.2f;
+
         [Tooltip("Shown once every step has been recorded.")]
         [TextArea(2, 4)]
         [SerializeField] private string completedInstruction = "Both readings recorded. Does the motor winding PASS or FAIL?";
 
-        [Tooltip("Shown when the probes are on a pair of wires that is not part of the task.")]
-        [SerializeField] private string wrongCombinationMessage = "No reading on this combination. Check which wires the probes are on.";
+        [Tooltip("Shown (after what the meter reads) when the probes are on a pair of wires the step doesn't ask for.")]
+        [SerializeField] private string wrongCombinationMessage = "Wrong wires for this step. Check which wires the probes are on.";
+
+        [Tooltip("Shown when the right two wires are touched with red and black swapped.")]
+        [SerializeField] private string reversedProbesMessage = "The probes are swapped. Put RED and BLACK the other way round.";
 
         [Tooltip("Shown when a later pair is tried before the current step is done.")]
         [SerializeField] private string outOfOrderMessage = "Do the steps in order. Finish the current step first.";
@@ -71,6 +77,10 @@ namespace TechnicalAssessment.Simulation.Measurement
         public int StepCount => steps.Count;
 
         public bool AllowReversedProbes => allowReversedProbes;
+
+        public float ContactOhms => contactOhms;
+
+        public string ReversedProbesMessage => reversedProbesMessage;
 
         public string CompletedInstruction => completedInstruction;
 

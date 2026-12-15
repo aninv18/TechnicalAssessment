@@ -22,6 +22,8 @@ MonoBehaviour:
     ohms: 400
     instruction: Keep the RED probe on Wire A. Move the BLACK probe from Wire B to Wire C.
   allowReversedProbes: 0
+  contactOhms: 0.2
   completedInstruction: Both readings recorded. Does the motor winding PASS or FAIL?
-  wrongCombinationMessage: No reading on this combination. Check which wires the probes are on.
+  wrongCombinationMessage: Wrong wires for this step. Check which wires the probes are on.
+  reversedProbesMessage: The probes are swapped. Put RED and BLACK the other way round.
   outOfOrderMessage: Do the steps in order. Finish the current step first.

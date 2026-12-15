@@ -55,14 +55,16 @@ namespace TechnicalAssessment.Simulation.Probes
         [Tooltip("Radius of the physics check at the probe tip.")]
         [SerializeField, Min(0.0005f)] private float tipSenseRadius = 0.003f;
 
-        [Header("Probe angles (camera space: x = right, y = up, z = towards the viewer)")]
-        [Tooltip("Body direction of the red probe resting on a terminal. Red rests up-left, black down-right, so their bodies never overlap on screen.")]
-        [SerializeField] private Vector3 redContactLean = new Vector3(-0.8f, 0.5f, 0.45f);
-        [SerializeField] private Vector3 blackContactLean = new Vector3(0.85f, -0.2f, 0.55f);
+        [Header("Probe angles (x = camera right, y = world up, z = level towards the viewer)")]
+        [Tooltip("Body direction of a probe on the top terminal row: held steeply, so on screen it rises up and to the right, away from the rows below. Turned towards the meter so the lead runs straight to it.")]
+        [SerializeField] private Vector3 topRowLean = new Vector3(0.45f, 1f, 0.55f);
 
-        [Tooltip("Body direction while carried, like a pen held in the hand.")]
-        [SerializeField] private Vector3 redCarryLean = new Vector3(-0.3f, 1f, 0.5f);
-        [SerializeField] private Vector3 blackCarryLean = new Vector3(0.3f, 1f, 0.5f);
+        [Tooltip("Body direction of a probe on any lower row: held low towards the viewer, so on screen it drops down and to the right, away from the rows above. A probe never hides the row above it, so which terminal it is on stays clear.")]
+        [SerializeField] private Vector3 lowerRowLean = new Vector3(0.55f, 0.25f, 1f);
+
+        [Tooltip("Body direction while carried: the same hand pose, held a little more upright.")]
+        [SerializeField] private Vector3 redCarryLean = new Vector3(0.35f, 1f, 0.5f);
+        [SerializeField] private Vector3 blackCarryLean = new Vector3(0.45f, 0.7f, 0.9f);
 
         private sealed class ProbeSlot
         {
@@ -88,6 +90,8 @@ namespace TechnicalAssessment.Simulation.Probes
         private PointerEventData uiPointer;
         private EventSystem uiPointerOwner;
         private float pixelsPerInch;
+        private float topRowY;            // height of the highest terminal row (cached in Awake)
+        private float topRowTolerance;
 
         /// <summary>Which wire each probe is on. Measurement logic subscribes to this.</summary>
         public ProbeConnections Connections { get; } = new ProbeConnections();
@@ -124,6 +128,16 @@ namespace TechnicalAssessment.Simulation.Probes
             picker = new ProbePicker(viewCamera, probes, probeLayers);
             snapper = new ContactSnapper(viewCamera, contacts);
             sensor = new ContactSensor(contacts, contactLayers, tipSenseRadius);
+
+            topRowY = float.MinValue;
+            float bottomY = float.MaxValue;
+            foreach (WireContactPoint c in contacts)
+            {
+                if (c == null) continue;
+                topRowY = Mathf.Max(topRowY, c.SnapPosition.y);
+                bottomY = Mathf.Min(bottomY, c.SnapPosition.y);
+            }
+            topRowTolerance = Mathf.Max(0.001f, (topRowY - bottomY) * 0.25f);
             pixelsPerInch = Screen.dpi > 1f ? Screen.dpi : FallbackDpi;
         }
 
@@ -221,7 +235,7 @@ namespace TechnicalAssessment.Simulation.Probes
 
             if (slot.SnapTarget != null)
             {
-                slot.Mover.Follow(ContactPose(slot.SnapTarget, slot.View.Polarity));
+                slot.Mover.Follow(ContactPose(slot.SnapTarget));
             }
             else if (TryProjectToCarryPlane(tipScreen, out Vector3 tipWorld))
             {
@@ -236,7 +250,7 @@ namespace TechnicalAssessment.Simulation.Probes
 
             if (slot.SnapTarget != null)
             {
-                slot.Mover.SettleTo(ContactPose(slot.SnapTarget, slot.View.Polarity));
+                slot.Mover.SettleTo(ContactPose(slot.SnapTarget));
                 slot.AwaitingContactCheck = true;
             }
             else
@@ -297,15 +311,15 @@ namespace TechnicalAssessment.Simulation.Probes
             return true;
         }
 
-        /// <summary>Tip on the terminal's screw head, body leaning the way set for this probe.</summary>
-        private Pose ContactPose(WireContactPoint contact, ProbePolarity polarity)
+        /// <summary>Tip on the terminal's screw head, body leaning away from the other rows.</summary>
+        private Pose ContactPose(WireContactPoint contact)
         {
-            Vector3 lean = polarity == ProbePolarity.Red ? redContactLean : blackContactLean;
-            return new Pose(contact.SnapPosition, LeanRotation(lean));
+            bool topRow = contact.SnapPosition.y >= topRowY - topRowTolerance;
+            return new Pose(contact.SnapPosition, LeanRotation(topRow ? topRowLean : lowerRowLean));
         }
 
         /// <summary>
-        /// Turns a camera-relative lean (x right, y up, z towards the viewer) into the probe's
+        /// Turns a lean (x camera right, y world up, z level towards the viewer) into the probe's
         /// rotation (its local up axis runs from the tip to the back of the probe).
         /// </summary>
         private Quaternion LeanRotation(Vector3 lean)

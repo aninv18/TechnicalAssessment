@@ -35,6 +35,10 @@ namespace TechnicalAssessment.EditorTools
         {
             new Step { Probe = ProbePolarity.Red, Target = Target.Wire, Wire = WireId.A, Expect = "Red=A Black=None | OL | notes 0 | step 1" },
             new Step { Probe = ProbePolarity.Black, Target = Target.Wire, Wire = WireId.C, Expect = "Red=A Black=C | OL (out of order) | notes 0 | step 1" },
+            new Step { Probe = ProbePolarity.Red, Target = Target.Wire, Wire = WireId.B, Expect = "Red=B Black=C | 700 (wrong pair: series windings) | notes 0 | step 1" },
+            new Step { Probe = ProbePolarity.Black, Target = Target.Wire, Wire = WireId.A, Expect = "Red=B Black=A | OL (probes swapped) | notes 0 | step 1" },
+            new Step { Probe = ProbePolarity.Black, Target = Target.Wire, Wire = WireId.C, Expect = "Red=B Black=C | 700 | notes 0 | step 1" },
+            new Step { Probe = ProbePolarity.Red, Target = Target.Wire, Wire = WireId.A, Expect = "Red=A Black=C | OL (still out of order) | notes 0 | step 1" },
             new Step { Probe = ProbePolarity.Black, Target = Target.Wire, Wire = WireId.B, Expect = "Red=A Black=B | 300 | notes 1 | step 2" },
             new Step { Probe = ProbePolarity.Black, Target = Target.Wire, Wire = WireId.C, Expect = "Red=A Black=C | 400 | notes 2 | complete" },
             new Step { Probe = ProbePolarity.Black, Target = Target.Wire, Wire = WireId.B, Expect = "Red=A Black=B | 300 | notes 2 | complete" },

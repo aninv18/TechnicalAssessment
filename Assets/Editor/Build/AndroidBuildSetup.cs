@@ -95,7 +95,7 @@ namespace TechnicalAssessment.EditorTools
         private static void TuneShadows(UniversalRenderPipelineAsset urp)
         {
             if (urp == null) return;
-            urp.shadowDistance = 3f;
+            urp.shadowDistance = 1.2f; // the whole scene is within ~1 m of the camera: denser shadow texels
             urp.shadowCascadeCount = 1;
             urp.shadowDepthBias = 0.4f;
             urp.shadowNormalBias = 0.4f;

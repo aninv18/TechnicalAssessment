@@ -19,6 +19,12 @@ namespace TechnicalAssessment.Simulation.Measurement
                 : ohms.ToString("0.0", CultureInfo.InvariantCulture);
         }
 
+        /// <summary>"700 Ω", or "OL" for an open circuit.</summary>
+        public static string FormatReading(MeterReading reading)
+        {
+            return reading.HasValue ? FormatOhms(reading.Ohms) + " " + Ohm : "OL";
+        }
+
         /// <summary>Notepad line, e.g. "Wire A + Wire B - 300 Ω".</summary>
         public static string NotepadLine(MeasurementStep step)
         {

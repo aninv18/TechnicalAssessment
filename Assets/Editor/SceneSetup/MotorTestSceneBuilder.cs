@@ -30,22 +30,24 @@ namespace TechnicalAssessment.EditorTools
 
         // Layout (metres, table top at y = 0, camera looks along +Z).
         private static readonly Vector3 MotorPosition = new Vector3(-0.12f, 0f, 0.09f);
-        private static readonly Vector3 MeterPosition = new Vector3(0.17f, 0f, 0.05f);
-        private const float MeterTilt = 90f;        // lying flat on its back, face up (as on a bench)
-        private const float MeterYaw = 10f;         // turn towards the motor
-        private const float CameraPitch = 44f;      // steeper, so the flat meter face reads well
+        // Meter sits in front of the motor, to the right of the terminal block (offset from the block).
+        private static readonly Vector3 MeterOffsetFromBlock = new Vector3(0.21f, 0f, -0.06f);
+        private const float MeterTilt = 62f;        // propped on its stand, face turned up towards the camera
+        private const float MeterYaw = 20f;         // face turned slightly towards the camera and block
+        private const float CameraPitch = 38f;
         private const float CameraFov = 34f;
+        private const float BlockFramePadding = 0.035f; // space kept around the terminal block when framing
 
         private const string PostProcessProfilePath = "Assets/Settings/MotorTestPostProcess.asset";
         private const string EnvironmentTextures = "Assets/Art/Textures/Environment";
         private const float TargetAspect = 2400f / 1080f;
 
-        // Terminal block rows -> wires (measured from the model: black top, red middle, green bottom).
-        private static readonly (WireId wire, string screw, string insert, string colorName)[] Terminals =
+        // Terminal block rows -> wires, in reading order: A top, B middle, C bottom.
+        private static readonly (WireId wire, string screw, string insert)[] Terminals =
         {
-            (WireId.A, "polySurface7", "polySurface14", "Red"),
-            (WireId.B, "polySurface8", "polySurface12", "Black"),
-            (WireId.C, "polySurface9", "polySurface16", "Green"),
+            (WireId.A, "polySurface8", "polySurface12"),
+            (WireId.B, "polySurface7", "polySurface14"),
+            (WireId.C, "polySurface9", "polySurface16"),
         };
 
         // Blanked digit area of the LCD in the multimeter texture (UV), measured from the base colour map.
@@ -54,6 +56,7 @@ namespace TechnicalAssessment.EditorTools
 
         private const string ProcedurePath = "Assets/Data/MotorWindingProcedure.asset";
         private const string BeepPath = "Assets/Audio/MeterBeep.wav";
+        private const string ErrorBuzzPath = "Assets/Audio/MeterError.wav";
 
         // Socket centres in the multimeter texture (UV), measured from the base colour map.
         private static readonly Vector2 SocketUvVOhm = new Vector2(0.7385f, 0.0469f);
@@ -90,7 +93,7 @@ namespace TechnicalAssessment.EditorTools
             // --- Motor, turned so the terminal block faces the camera (slightly towards the meter)
             var motor = (GameObject)PrefabUtility.InstantiatePrefab(motorPrefab);
             motor.transform.SetPositionAndRotation(MotorPosition, Quaternion.identity);
-            FaceTerminalsTowards(motor, new Vector3(0.4f, 0f, -1f).normalized);
+            FaceTerminalsTowards(motor, new Vector3(0.3f, 0f, -1f).normalized);
             RestOnTable(motor);
             AddMotorColliders(motor);
 
@@ -100,7 +103,8 @@ namespace TechnicalAssessment.EditorTools
                 Quaternion.AngleAxis(MeterYaw, Vector3.up) *
                 Quaternion.AngleAxis(MeterTilt, Vector3.right) *
                 Quaternion.AngleAxis(180f, Vector3.up);
-            meter.transform.position = MeterPosition;
+            Vector3 blockCentre = Center(FindDeep(motor.transform, Terminals[1].screw));
+            meter.transform.position = new Vector3(blockCentre.x, 0f, blockCentre.z) + MeterOffsetFromBlock;
             RestOnTable(meter);
             AddMeterCollider(meter);
 
@@ -121,19 +125,42 @@ namespace TechnicalAssessment.EditorTools
                 contacts.Add(CreateContact(motor, contactsRoot, t.wire, t.screw, t.insert, contactLayer));
             }
 
-            // --- Camera framing the motor and meter; probes are then laid out in view
-            Camera cam = BuildCamera(motor, meter);
+            // --- Wire tags (they face the camera's fixed view angle, so they can be built first and framed)
+            Transform labels = BuildLabels(contacts, Quaternion.Euler(CameraPitch, 0f, 0f), unlit);
 
-            // Probes resting on open table in front of the meter, clear of the motor, tips pointing left.
-            ProbeView red = PlaceProbeInView(redPrefab, cam, new Vector2(0.60f, 0.24f), 22f);
-            ProbeView black = PlaceProbeInView(blackPrefab, cam, new Vector2(0.62f, 0.12f), 12f);
+            // --- Camera: the terminal block (the work area), its tags and the meter fill the part of
+            // the screen the UI leaves free; the rest of the motor may run off the edges.
+            List<Vector3> framePoints = WorldVertices(meter, labels.gameObject);
+            // The parts standing up around the block (stem, capacitor, wiring) must not run under the banner.
+            Vector3 blockAt = contacts[1].transform.position;
+            foreach (Vector3 v in WorldVertices(motor))
+            {
+                if (v.y > blockAt.y - 0.03f && (v - blockAt).sqrMagnitude < 0.11f * 0.11f) framePoints.Add(v);
+            }
+            foreach (WireContactPoint c in contacts)
+            {
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f);
+                    framePoints.Add(c.transform.position + corner * BlockFramePadding);
+                }
+            }
+            // Probes resting on the table in front of the meter, between it and the motor, back ends
+            // towards the meter sockets so the leads run straight. They are part of the framed area.
+            Bounds meterBounds = Bounds(meter);
+            var meterFrontLeft = new Vector3(meterBounds.min.x, 0f, meterBounds.min.z);
+            // Black (COM, left socket) further back, red (V-Ohm, right socket) in front: leads don't cross.
+            ProbeView red = PlaceProbe(redPrefab, meterFrontLeft + new Vector3(-0.095f, 0f, -0.1f), -36f);
+            ProbeView black = PlaceProbe(blackPrefab, meterFrontLeft + new Vector3(-0.115f, 0f, -0.06f), -30f);
+            framePoints.AddRange(WorldVertices(red.gameObject, black.gameObject));
+
+            Camera cam = BuildCamera(SceneViewportArea, framePoints);
 
             Material cableRed = Load<Material>(ModelAssetSetup.MaterialsFolder + "/Probes/M_Cable_Red.mat");
             Material cableBlack = Load<Material>(ModelAssetSetup.MaterialsFolder + "/Probes/M_Cable_Black.mat");
             CreateLead("Lead_Red", socketVOhm, red.LeadAnchor, cableRed);
             CreateLead("Lead_Black", socketCom, black.LeadAnchor, cableBlack);
 
-            BuildLabels(contacts, cam, unlit);
             ProbeDragController controller = BuildInteraction(cam, new[] { red, black }, contacts);
             BuildSimulation(controller, lcd);
 
@@ -153,7 +180,7 @@ namespace TechnicalAssessment.EditorTools
         {
             var key = new GameObject("Key Light").AddComponent<Light>();
             key.type = LightType.Directional;
-            key.intensity = 1.6f;
+            key.intensity = 2.1f;
             key.color = new Color(1f, 0.93f, 0.82f);
             key.shadows = LightShadows.Soft;
             key.shadowStrength = 0.88f;
@@ -163,15 +190,15 @@ namespace TechnicalAssessment.EditorTools
 
             var fill = new GameObject("Fill Light").AddComponent<Light>();
             fill.type = LightType.Directional;
-            fill.intensity = 0.32f;
+            fill.intensity = 0.55f;
             fill.color = new Color(0.78f, 0.86f, 1f);
             fill.shadows = LightShadows.None;
             fill.transform.rotation = Quaternion.Euler(30f, 145f, 0f);
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.56f, 0.56f, 0.58f);
-            RenderSettings.ambientEquatorColor = new Color(0.42f, 0.37f, 0.32f);
-            RenderSettings.ambientGroundColor = new Color(0.2f, 0.16f, 0.12f);
+            RenderSettings.ambientSkyColor = new Color(0.78f, 0.78f, 0.8f);
+            RenderSettings.ambientEquatorColor = new Color(0.6f, 0.54f, 0.47f);
+            RenderSettings.ambientGroundColor = new Color(0.3f, 0.25f, 0.2f);
 
             var probeGo = new GameObject("Reflection Probe");
             probeGo.transform.position = new Vector3(0f, 0.3f, 0.05f);
@@ -182,27 +209,28 @@ namespace TechnicalAssessment.EditorTools
             probe.resolution = 128;
             probe.size = new Vector3(2.5f, 1.2f, 2.5f);
             probe.clearFlags = ReflectionProbeClearFlags.SolidColor;
-            probe.backgroundColor = new Color(0.52f, 0.47f, 0.42f); // warm room tone
+            probe.backgroundColor = new Color(0.7f, 0.65f, 0.58f); // warm, bright room tone
             probe.intensity = 0.9f;
         }
 
         private static void BuildTable(Shader lit)
         {
             Material wood = ModelAssetSetup.GetOrCreateMaterial(ModelAssetSetup.MaterialsFolder + "/Environment/M_Table_Wood.mat", lit);
-            ModelAssetSetup.ConfigureTexture(EnvironmentTextures + "/T_TableWood_Albedo.png", isNormalMap: false, isSRGB: true);
-            ModelAssetSetup.ConfigureTexture(EnvironmentTextures + "/T_TableWood_Normal.png", isNormalMap: true, isSRGB: false);
-            ModelAssetSetup.ConfigureTexture(EnvironmentTextures + "/T_TableWood_MetallicSmoothness.png", isNormalMap: false, isSRGB: false);
+            ModelAssetSetup.ConfigureTexture(EnvironmentTextures + "/T_TableWood_Albedo.png", isNormalMap: false, isSRGB: true, anisoLevel: 8);
+            ModelAssetSetup.ConfigureTexture(EnvironmentTextures + "/T_TableWood_Normal.png", isNormalMap: true, isSRGB: false, anisoLevel: 8);
+            ModelAssetSetup.ConfigureTexture(EnvironmentTextures + "/T_TableWood_MetallicSmoothness.png", isNormalMap: false, isSRGB: false, anisoLevel: 8);
 
             wood.SetTexture("_BaseMap", Load<Texture2D>(EnvironmentTextures + "/T_TableWood_Albedo.png"));
-            wood.SetColor("_BaseColor", Color.white);
+            wood.SetColor("_BaseColor", new Color(0.8f, 0.68f, 0.56f)); // deepens the light oak to a warm mid tone
             wood.SetTexture("_BumpMap", Load<Texture2D>(EnvironmentTextures + "/T_TableWood_Normal.png"));
-            wood.SetFloat("_BumpScale", 0.35f);
+            wood.SetFloat("_BumpScale", 0.6f);
             wood.EnableKeyword("_NORMALMAP");
             wood.SetTexture("_MetallicGlossMap", Load<Texture2D>(EnvironmentTextures + "/T_TableWood_MetallicSmoothness.png"));
             wood.SetFloat("_Smoothness", 1f);
             wood.EnableKeyword("_METALLICSPECGLOSSMAP");
-            // 3 m x 2 m top with one texture tile per 0.5 m (planks ~17 cm wide, running away from the camera).
-            wood.SetTextureScale("_BaseMap", new Vector2(6f, 4f));
+            // 3 m x 2 m top, one texture tile per metre: six oak planks ~17 cm wide running away
+            // from the camera, each with an end joint.
+            wood.SetTextureScale("_BaseMap", new Vector2(3f, 2f));
             EditorUtility.SetDirty(wood);
 
             var table = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -230,12 +258,12 @@ namespace TechnicalAssessment.EditorTools
             tonemapping.mode.Override(TonemappingMode.ACES);
 
             ColorAdjustments color = GetOrAdd<ColorAdjustments>(profile);
-            color.postExposure.Override(0.45f);
+            color.postExposure.Override(0.4f);
             color.contrast.Override(10f);
             color.saturation.Override(-6f);
 
             Vignette vignette = GetOrAdd<Vignette>(profile);
-            vignette.intensity.Override(0.22f);
+            vignette.intensity.Override(0.14f);
             vignette.smoothness.Override(0.45f);
 
             Bloom bloom = GetOrAdd<Bloom>(profile);
@@ -264,26 +292,63 @@ namespace TechnicalAssessment.EditorTools
             return component;
         }
 
-        private static Camera BuildCamera(params GameObject[] framed)
+        /// <summary>
+        /// Screen area (viewport) the 3D content is framed into: the UI uses the left column
+        /// (notepad, PASS / FAIL) and the top band (instructions, toolbar).
+        /// </summary>
+        private static readonly Rect SceneViewportArea = new Rect(0.25f, 0.15f, 0.72f, 0.62f);
+
+        /// <summary>
+        /// Camera at a fixed angle, positioned so the framed objects fill <see cref="SceneViewportArea"/>
+        /// (iteratively: project the bounds, then move sideways / forward to correct size and centre).
+        /// </summary>
+        private static Camera BuildCamera(Rect area, List<Vector3> points)
         {
             var go = new GameObject("Main Camera") { tag = "MainCamera" };
             var cam = go.AddComponent<Camera>();
             go.AddComponent<AudioListener>();
             cam.fieldOfView = CameraFov;
+            cam.aspect = TargetAspect; // so viewport-based placement below matches a landscape phone
             cam.nearClipPlane = 0.02f;
             cam.farClipPlane = 30f;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.12f, 0.1f, 0.09f);
             cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
 
-            Bounds b = Bounds(framed);
-            float halfVertical = CameraFov * 0.5f * Mathf.Deg2Rad;
-            float halfHorizontal = Mathf.Atan(Mathf.Tan(halfVertical) * TargetAspect);
-            float distance = b.extents.x * 1.06f / Mathf.Tan(halfHorizontal) + b.extents.z;
+            // Fit to actual points (mesh vertices): a bounding box's empty corners would make the
+            // content look much taller on screen than it is and leave it framed too small.
+            var b = new Bounds(points[0], Vector3.zero);
+            foreach (Vector3 p in points) b.Encapsulate(p);
 
             Quaternion rotation = Quaternion.Euler(CameraPitch, 0f, 0f);
-            Vector3 target = b.center + new Vector3(0f, -0.01f, 0f);
-            go.transform.SetPositionAndRotation(target - rotation * Vector3.forward * distance, rotation);
+            Vector3 forward = rotation * Vector3.forward, right = rotation * Vector3.right, up = rotation * Vector3.up;
+            float tanV = Mathf.Tan(CameraFov * 0.5f * Mathf.Deg2Rad), tanH = tanV * TargetAspect;
+            Vector3 position = b.center - forward * 0.8f;
+
+            for (int iteration = 0; iteration < 12; iteration++)
+            {
+                float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
+                foreach (Vector3 c in points)
+                {
+                    Vector3 local = Quaternion.Inverse(rotation) * (c - position);
+                    float vx = 0.5f + 0.5f * local.x / (local.z * tanH);
+                    float vy = 0.5f + 0.5f * local.y / (local.z * tanV);
+                    minX = Mathf.Min(minX, vx); maxX = Mathf.Max(maxX, vx);
+                    minY = Mathf.Min(minY, vy); maxY = Mathf.Max(maxY, vy);
+                }
+
+                float depth = Vector3.Dot(b.center - position, forward);
+                float scale = Mathf.Max((maxX - minX) / area.width, (maxY - minY) / area.height);
+                float offX = (minX + maxX) * 0.5f - area.center.x;
+                float offY = (minY + maxY) * 0.5f - area.center.y;
+
+                position += right * (offX * 2f * depth * tanH);
+                position += up * (offY * 2f * depth * tanV);
+                position += forward * (depth * (1f - scale) * 0.8f);
+            }
+
+            go.transform.SetPositionAndRotation(position, rotation);
+            Debug.Log($"[MotorTestSceneBuilder] Framed bounds {b.center:F3} size {b.size:F3}; camera at {position:F3}");
             return cam;
         }
 
@@ -331,6 +396,7 @@ namespace TechnicalAssessment.EditorTools
             var beep = beepGo.AddComponent<BeepPlayer>();
             var beepSo = new SerializedObject(beep);
             beepSo.FindProperty("beep").objectReferenceValue = Load<AudioClip>(BeepPath);
+            beepSo.FindProperty("errorBuzz").objectReferenceValue = Load<AudioClip>(ErrorBuzzPath);
             beepSo.ApplyModifiedPropertiesWithoutUndo();
 
             MotorTestUiBuilder.Result ui = MotorTestUiBuilder.Build(notepadRows: 4);
@@ -390,51 +456,55 @@ namespace TechnicalAssessment.EditorTools
             return contact;
         }
 
-        private static void BuildLabels(List<WireContactPoint> contacts, Camera cam, Shader unlit)
+        /// <summary>
+        /// "Wire A/B/C" tags in a column to the right of the terminal block, one per row (A top),
+        /// each joined to its terminal by a thin leader line. Rows and tags share the same order,
+        /// so the lines run side by side and never cross. Dark tag, white text, a chip in the
+        /// colour of the wire on that terminal. Tags face the camera's view direction.
+        /// </summary>
+        private static Transform BuildLabels(List<WireContactPoint> contacts, Quaternion viewRotation, Shader unlit)
         {
             string folder = ModelAssetSetup.MaterialsFolder + "/UI";
-            Material tag = ModelAssetSetup.GetOrCreateMaterial(folder + "/M_LabelTag.mat", unlit);
-            tag.SetColor("_BaseColor", ModelAssetSetup.Hex("F4E46A"));
-            Material leader = ModelAssetSetup.GetOrCreateMaterial(folder + "/M_LabelLeader.mat", unlit);
-            leader.SetColor("_BaseColor", ModelAssetSetup.Hex("F8F4E3"));
+            Material tag = UnlitColor(folder + "/M_LabelTag.mat", unlit, ModelAssetSetup.Hex("1B2129"));
+            Material leader = UnlitColor(folder + "/M_LabelLeader.mat", unlit, ModelAssetSetup.Hex("D9DEE4"));
+            Material ring = UnlitColor(folder + "/M_LabelChipRing.mat", unlit, ModelAssetSetup.Hex("F2F4F6"));
 
             var root = new GameObject("WireLabels").transform;
-            Vector3 right = Vector3.ProjectOnPlane(cam.transform.right, Vector3.up).normalized;
+            Vector3 right = viewRotation * Vector3.right;
 
-            // Stack the tags in a column above and to the right of the terminal block (clear of
-            // both probes: red rests up-left, black down-right), ordered top to bottom by terminal
-            // height so the leader lines never cross.
-            contacts.Sort((a, b) => b.transform.position.y.CompareTo(a.transform.position.y));
-            Vector3 columnTop = contacts[0].transform.position + right * 0.048f + Vector3.up * 0.058f;
+            var ordered = new List<WireContactPoint>(contacts);
+            ordered.Sort((a, b) => b.transform.position.y.CompareTo(a.transform.position.y)); // top row first
+            float midY = ordered[ordered.Count / 2].SnapPosition.y;
+            const float spacing = 0.023f;       // tag pitch (terminal rows are ~0.014 apart)
+            const float columnOffset = 0.062f;  // terminal -> tag centre
+            const float tagWidth = 0.05f, tagHeight = 0.016f;
 
-            for (int i = 0; i < contacts.Count; i++)
+            for (int i = 0; i < ordered.Count; i++)
             {
-                WireContactPoint c = contacts[i];
-                Vector3 pos = columnTop + Vector3.down * (0.022f * i);
+                WireContactPoint c = ordered[i];
+                Vector3 anchor = c.SnapPosition;
+                Vector3 pos = anchor + right * columnOffset;
+                pos.y = midY + ((ordered.Count - 1) * 0.5f - i) * spacing;
 
                 var label = new GameObject("Label_Wire" + c.WireId).transform;
                 label.SetParent(root, false);
-                label.position = pos;
-                label.rotation = Quaternion.LookRotation(pos - cam.transform.position, Vector3.up);
+                label.SetPositionAndRotation(pos, viewRotation);
 
-                var bg = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                Object.DestroyImmediate(bg.GetComponent<Collider>());
-                bg.name = "Tag";
-                bg.transform.SetParent(label, false);
-                bg.transform.localPosition = new Vector3(0f, 0f, 0.0004f);
-                bg.transform.localScale = new Vector3(0.05f, 0.016f, 1f);
-                var bgRenderer = bg.GetComponent<MeshRenderer>();
-                bgRenderer.sharedMaterial = tag;
-                bgRenderer.shadowCastingMode = ShadowCastingMode.Off;
+                Quad("Tag", label, tag, new Vector3(0f, 0f, 0.0006f), new Vector2(tagWidth, tagHeight));
+                Material chip = UnlitColor(folder + "/M_LabelChip_" + c.WireId + ".mat", unlit, WireColor(c.WireId));
+                Vector3 chipPos = new Vector3(-tagWidth * 0.5f + 0.0068f, 0f, 0.0004f);
+                Quad("ChipRing", label, ring, chipPos, new Vector2(0.0082f, 0.0082f));
+                Quad("Chip", label, chip, chipPos + new Vector3(0f, 0f, -0.0002f), new Vector2(0.0064f, 0.0064f));
 
                 var textGo = new GameObject("Text");
                 textGo.transform.SetParent(label, false);
+                textGo.transform.localPosition = new Vector3(0.005f, 0f, 0f);
                 var text = textGo.AddComponent<TextMeshPro>();
                 text.text = "Wire " + c.WireId;
-                text.color = new Color(0.1f, 0.09f, 0.08f);
-                text.alignment = TextAlignmentOptions.Center;
+                text.color = Color.white;
+                text.alignment = TextAlignmentOptions.MidlineLeft;
                 text.fontStyle = FontStyles.Bold;
-                text.rectTransform.sizeDelta = new Vector2(0.046f, 0.013f);
+                text.rectTransform.sizeDelta = new Vector2(tagWidth - 0.016f, tagHeight * 0.95f);
                 text.enableAutoSizing = true;
                 text.fontSizeMin = 0.001f;
                 text.fontSizeMax = 50f;
@@ -443,12 +513,48 @@ namespace TechnicalAssessment.EditorTools
                 line.transform.SetParent(label, false);
                 line.useWorldSpace = true;
                 line.positionCount = 2;
-                line.SetPosition(0, pos - right * 0.025f);
-                line.SetPosition(1, c.SnapPosition + right * 0.004f);
-                line.startWidth = line.endWidth = 0.0012f;
+                line.SetPosition(0, pos - right * (tagWidth * 0.5f));
+                line.SetPosition(1, anchor + right * 0.004f);
+                line.startWidth = line.endWidth = 0.0009f;
                 line.sharedMaterial = leader;
                 line.shadowCastingMode = ShadowCastingMode.Off;
+                line.receiveShadows = false;
             }
+            return root;
+        }
+
+        /// <summary>Colour of the motor wire on each terminal row (A top: black, B middle: red, C bottom: green).</summary>
+        private static Color WireColor(WireId wire)
+        {
+            switch (wire)
+            {
+                case WireId.A: return ModelAssetSetup.Hex("111111"); // white ring keeps it visible
+                case WireId.B: return ModelAssetSetup.Hex("D7262E");
+                case WireId.C: return ModelAssetSetup.Hex("23A047");
+                default: return Color.gray;
+            }
+        }
+
+        private static Material UnlitColor(string path, Shader unlit, Color color)
+        {
+            Material mat = ModelAssetSetup.GetOrCreateMaterial(path, unlit);
+            mat.SetColor("_BaseColor", color);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static void Quad(string name, Transform parent, Material material, Vector3 localPosition, Vector2 size)
+        {
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Object.DestroyImmediate(quad.GetComponent<Collider>());
+            quad.name = name;
+            quad.transform.SetParent(parent, false);
+            quad.transform.localPosition = localPosition;
+            quad.transform.localScale = new Vector3(size.x, size.y, 1f);
+            var renderer = quad.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
         }
 
         // ---------------------------------------------------------------- multimeter
@@ -575,15 +681,6 @@ namespace TechnicalAssessment.EditorTools
 
         // ---------------------------------------------------------------- probes and leads
 
-        /// <summary>Lays a probe on the table with its tip under the given viewport point.</summary>
-        private static ProbeView PlaceProbeInView(GameObject prefab, Camera cam, Vector2 viewportTip, float yaw)
-        {
-            Ray ray = cam.ViewportPointToRay(new Vector3(viewportTip.x, viewportTip.y, 0f));
-            var table = new Plane(Vector3.up, Vector3.zero);
-            Vector3 tipOnTable = table.Raycast(ray, out float enter) ? ray.GetPoint(enter) : Vector3.zero;
-            return PlaceProbe(prefab, tipOnTable, yaw);
-        }
-
         private static ProbeView PlaceProbe(GameObject prefab, Vector3 tipOnTable, float yaw)
         {
             var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
@@ -601,7 +698,8 @@ namespace TechnicalAssessment.EditorTools
             var cable = go.AddComponent<CableMeshRenderer>();
             var so = new SerializedObject(cable);
             so.FindProperty("start").objectReferenceValue = socket;
-            so.FindProperty("startDirection").vector3Value = Vector3.forward;
+            // Out of the socket, then down over the meter's bottom edge (socket up = meter's top).
+            so.FindProperty("startDirection").vector3Value = new Vector3(0f, -0.75f, 0.65f);
             so.FindProperty("end").objectReferenceValue = probeAnchor;
             so.FindProperty("endDirection").vector3Value = Vector3.up;
             so.FindProperty("tangentLength").floatValue = 0.05f;
@@ -713,6 +811,10 @@ namespace TechnicalAssessment.EditorTools
             renderer.SetPropertyBlock(block);
         }
 
+        /// <summary>
+        /// World bounds of the solid meshes under the objects. Text and line renderers are skipped:
+        /// in the editor their bounds are not valid until they have been drawn once.
+        /// </summary>
         private static Bounds Bounds(params GameObject[] objects)
         {
             bool init = false;
@@ -721,11 +823,27 @@ namespace TechnicalAssessment.EditorTools
             {
                 foreach (Renderer r in go.GetComponentsInChildren<Renderer>())
                 {
+                    if (!(r is MeshRenderer) || r.GetComponent<TMP_Text>() != null) continue;
                     if (!init) { bounds = r.bounds; init = true; }
                     else bounds.Encapsulate(r.bounds);
                 }
             }
             return bounds;
+        }
+
+        private static List<Vector3> WorldVertices(params GameObject[] objects)
+        {
+            var points = new List<Vector3>(16384);
+            foreach (GameObject go in objects)
+            {
+                foreach (MeshFilter mf in go.GetComponentsInChildren<MeshFilter>())
+                {
+                    if (mf.sharedMesh == null || mf.GetComponent<TMP_Text>() != null) continue;
+                    Matrix4x4 toWorld = mf.transform.localToWorldMatrix;
+                    foreach (Vector3 v in mf.sharedMesh.vertices) points.Add(toWorld.MultiplyPoint3x4(v));
+                }
+            }
+            return points;
         }
 
         private static Vector3 Center(Transform t)

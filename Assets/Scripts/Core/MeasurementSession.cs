@@ -11,15 +11,22 @@ namespace TechnicalAssessment.Core
 
         /// <summary>A valid pair, but a later step attempted before the current one is done.</summary>
         OutOfOrder,
+
+        /// <summary>The right two wires, but red and black are swapped.</summary>
+        ReversedProbes,
     }
 
     /// <summary>
     /// The resistance-measurement procedure as a state machine. It is driven only by which wire
     /// each probe is touching (never by time), and decides:
     /// <list type="bullet">
-    /// <item>what the meter shows (a value only for a procedure pair that is current or already done),</item>
+    /// <item>what the meter shows: a step's value only for that step's pair (current or already
+    /// done); any other pair its real resistance from the winding model (e.g. B-C = 700 Ω, same
+    /// wire ~0.2 Ω); OL for one probe off, swapped probes, or a later step tried too early, so a
+    /// wrong placement never shows a correct reading,</item>
     /// <item>when a step is completed (its pair is touched while it is the current step),</item>
-    /// <item>when a placement is wrong (unknown pair, reversed probes, or a step out of order).</item>
+    /// <item>when a placement is wrong (unknown pair, reversed probes, or a step out of order).
+    /// A wrong placement is never recorded and never gets the success response.</item>
     /// </list>
     /// </summary>
     public sealed class MeasurementSession
@@ -27,11 +34,13 @@ namespace TechnicalAssessment.Core
         private readonly MeasurementStep[] steps;
         private readonly bool[] recorded;
         private readonly bool allowReversedProbes;
+        private readonly WindingResistanceModel windings;
 
         private WireId red = WireId.None;
         private WireId black = WireId.None;
 
-        public MeasurementSession(IReadOnlyList<MeasurementStep> steps, bool allowReversedProbes)
+        /// <param name="contactOhms">What the meter reads with both probes on the same wire.</param>
+        public MeasurementSession(IReadOnlyList<MeasurementStep> steps, bool allowReversedProbes, float contactOhms = 0.2f)
         {
             if (steps == null || steps.Count == 0) throw new ArgumentException("At least one measurement step is required.", nameof(steps));
 
@@ -39,6 +48,7 @@ namespace TechnicalAssessment.Core
             for (int i = 0; i < steps.Count; i++) this.steps[i] = steps[i];
             recorded = new bool[steps.Count];
             this.allowReversedProbes = allowReversedProbes;
+            windings = new WindingResistanceModel(this.steps, contactOhms);
         }
 
         /// <summary>The meter display changed.</summary>
@@ -96,13 +106,27 @@ namespace TechnicalAssessment.Core
             int match = FindStep(red, black);
             if (match < 0)
             {
-                SetReading(MeterReading.Open);
+                if (FindStep(black, red) >= 0)
+                {
+                    // Right wires, probes swapped: a real meter would read the step's value, but a
+                    // wrong placement must never show a correct reading, so it reads OL.
+                    SetReading(MeterReading.Open);
+                    PlacementRejected?.Invoke(PlacementIssue.ReversedProbes);
+                    return;
+                }
+
+                // Any other wrong pair reads what those wires really measure (e.g. B-C = 700 Ω).
+                SetReading(windings.TryGetResistance(red, black, out float ohms)
+                    ? MeterReading.Resistance(ohms)
+                    : MeterReading.Open);
                 PlacementRejected?.Invoke(PlacementIssue.WrongCombination);
                 return;
             }
 
             if (match > CurrentStepIndex && !recorded[match])
             {
+                // A later step's pair before the current one is done: its value is a correct
+                // reading the learner hasn't earned yet, so it reads OL.
                 SetReading(MeterReading.Open);
                 PlacementRejected?.Invoke(PlacementIssue.OutOfOrder);
                 return;

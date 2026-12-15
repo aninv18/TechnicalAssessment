@@ -68,7 +68,7 @@ namespace TechnicalAssessment.EditorTools
             ConfigureTexture(TexturesFolder + "/MULTIMETER_normal.png", isNormalMap: true, isSRGB: false);
         }
 
-        internal static void ConfigureTexture(string path, bool isNormalMap, bool isSRGB)
+        internal static void ConfigureTexture(string path, bool isNormalMap, bool isSRGB, int anisoLevel = 1)
         {
             if (!(AssetImporter.GetAtPath(path) is TextureImporter importer))
             {
@@ -80,6 +80,7 @@ namespace TechnicalAssessment.EditorTools
             importer.sRGBTexture = isSRGB;
             importer.mipmapEnabled = true;
             importer.maxTextureSize = 2048;
+            importer.anisoLevel = anisoLevel; // > 1 keeps surfaces seen at grazing angles sharp
 
             TextureImporterPlatformSettings android = importer.GetPlatformTextureSettings("Android");
             android.overridden = true;

@@ -55,7 +55,7 @@ namespace TechnicalAssessment.Simulation
                 return;
             }
 
-            session = new MeasurementSession(procedure.BuildSteps(), procedure.AllowReversedProbes);
+            session = new MeasurementSession(procedure.BuildSteps(), procedure.AllowReversedProbes, procedure.ContactOhms);
             assessment = new AssessmentSession(procedure.ExpectedVerdict);
             assessmentPresenter = new AssessmentPresenter(assessment, assessmentPanel, resultPanel,
                 procedure.CorrectFeedback, procedure.IncorrectFeedback);
@@ -149,11 +149,24 @@ namespace TechnicalAssessment.Simulation
 
         private void HandleCurrentStepChanged(int index) => ShowCurrentStep();
 
+        /// <summary>
+        /// Wrong placement: the meter already shows what these wires really read (never the value
+        /// the step asks for); nothing is recorded. The learner gets an error buzz, a short
+        /// vibration on phones, and a warning line saying what was measured and what is wrong.
+        /// </summary>
         private void HandlePlacementRejected(PlacementIssue issue)
         {
+            if (beepPlayer != null) beepPlayer.PlayError();
+
             if (instructions == null) return;
-            string message = issue == PlacementIssue.OutOfOrder ? procedure.OutOfOrderMessage : procedure.WrongCombinationMessage;
-            instructions.ShowFeedback(message, FeedbackTone.Warning);
+            string problem = issue == PlacementIssue.OutOfOrder ? procedure.OutOfOrderMessage
+                : issue == PlacementIssue.ReversedProbes ? procedure.ReversedProbesMessage
+                : procedure.WrongCombinationMessage;
+            // Built only on this event (a probe was placed), not per frame.
+            ProbeConnections c = probeController.Connections;
+            string measured = ReadingText.WireName(c.Red) + " + " + ReadingText.WireName(c.Black) + " reads "
+                + ReadingText.FormatReading(session.Reading) + ". ";
+            instructions.ShowFeedback(measured + problem, FeedbackTone.Warning);
         }
 
         private void HandleCompleted()

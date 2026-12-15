@@ -34,7 +34,7 @@ namespace TechnicalAssessment.Simulation.Probes
         [SerializeField, Min(0f)] private float tangentLength = 0.05f;
 
         [Tooltip("How far the cable runs straight out of the back of the probe before curving.")]
-        [SerializeField, Min(0f)] private float endTangentLength = 0.025f;
+        [SerializeField, Min(0f)] private float endTangentLength = 0.03f;
 
         [Tooltip("Downward sag as a fraction of the distance between the ends.")]
         [SerializeField, Range(0f, 1f)] private float sag = 0.3f;
@@ -48,11 +48,14 @@ namespace TechnicalAssessment.Simulation.Probes
         [Tooltip("How far above each cable point to start the downward obstacle check.")]
         [SerializeField, Min(0.01f)] private float obstacleProbeHeight = 0.4f;
 
+        [Tooltip("Bend radius used where the cable rolls over an edge (stiffness); 0 = sharp drape.")]
+        [SerializeField, Min(0f)] private float drapeBendRadius = 0.014f;
+
         [Header("Resolution")]
-        [SerializeField, Range(4, 64)] private int segments = 36;
+        [SerializeField, Range(4, 64)] private int segments = 48;
 
         [Tooltip("Smoothing passes applied after draping, so lifted sections curve instead of stepping.")]
-        [SerializeField, Range(0, 6)] private int smoothingPasses = 3;
+        [SerializeField, Range(0, 12)] private int smoothingPasses = 10;
         [SerializeField, Range(3, 16)] private int sides = 8;
 
         private Mesh mesh;
@@ -230,15 +233,21 @@ namespace TechnicalAssessment.Simulation.Probes
             }
         }
 
-        /// <summary>Raises a cable point onto the top of any obstacle collider below/around it.</summary>
+        /// <summary>
+        /// Raises a cable point onto the top of any obstacle collider below/around it. A sphere of
+        /// the bend radius is dropped instead of a ray, so near an edge the cable is lifted
+        /// partially and rolls over it in a curve rather than falling off a vertical cliff.
+        /// </summary>
         private float LiftAboveObstacles(Vector3 point)
         {
             if (obstacleLayers.value == 0) return point.y;
 
+            float bend = Mathf.Max(drapeBendRadius, radius);
             var origin = new Vector3(point.x, point.y + obstacleProbeHeight, point.z);
-            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, obstacleProbeHeight, obstacleLayers, QueryTriggerInteraction.Ignore))
+            if (Physics.SphereCast(origin, bend, Vector3.down, out RaycastHit hit, obstacleProbeHeight, obstacleLayers, QueryTriggerInteraction.Ignore))
             {
-                float top = hit.point.y + radius;
+                // Bottom of the resting sphere, plus the cable's own radius.
+                float top = origin.y - hit.distance - bend + radius;
                 if (top > point.y) return top;
             }
             return point.y;
