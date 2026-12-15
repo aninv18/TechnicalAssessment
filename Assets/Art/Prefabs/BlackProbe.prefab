@@ -77,9 +77,6 @@ PrefabInstance:
       addedObject: {fileID: 8179805673319427850}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 8911555fd9556c544a63b98fcaf01070, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 1559492896996520081}
-    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 8911555fd9556c544a63b98fcaf01070, type: 3}
-      insertIndex: -1
       addedObject: {fileID: 1968089325022479966}
   m_SourcePrefab: {fileID: 100100000, guid: 8911555fd9556c544a63b98fcaf01070, type: 3}
 --- !u!1 &7639530057585330552 stripped
@@ -98,22 +95,10 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ad63b0fb08ea0f14c8aed1c83c83b0fc, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: TechnicalAssessment.Simulation::TechnicalAssessment.Simulation.Probes.ProbeView
+  m_EditorClassIdentifier: TechnicalAssessment.Simulation::TechnicalAssessment.Simulation.ProbeView
   polarity: 1
   tipPoint: {fileID: 8617044569118781757}
   leadAnchor: {fileID: 8719162585287868483}
---- !u!114 &1559492896996520081
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7639530057585330552}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: be133271385ccb648b0484fe044cedfc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: TechnicalAssessment.Simulation::TechnicalAssessment.Simulation.Probes.ProbeMover
   followSharpness: 24
   settleSharpness: 14
   arriveDistance: 0.0004

@@ -1,64 +1,105 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
 using TechnicalAssessment.Core;
-using TechnicalAssessment.Simulation.Assessment;
-using TechnicalAssessment.Simulation.Audio;
-using TechnicalAssessment.Simulation.Measurement;
-using TechnicalAssessment.Simulation.Probes;
-using TechnicalAssessment.Simulation.UI;
 using UnityEngine;
 
 namespace TechnicalAssessment.Simulation
 {
-    /// <summary>
-    /// Composition root for the motor test. Creates the measurement and assessment sessions from
-    /// the procedure asset and connects them: probe connections → measurement session → meter,
-    /// beep, notepad, instructions; completed readings → PASS / FAIL / SUBMIT → result card.
-    /// Holds no rules of its own; those live in <see cref="MeasurementSession"/> and
-    /// <see cref="AssessmentSession"/>.
-    /// </summary>
+    // Owns the task data and connects everything: probe connections -> measurement session ->
+    // meter, sounds, notepad and instructions; finished readings -> PASS / FAIL / SUBMIT -> result.
+    // The rules themselves live in MeasurementSession and AssessmentSession.
     [DisallowMultipleComponent]
-    [DefaultExecutionOrder(-50)] // set up before views run their first Update
+    [DefaultExecutionOrder(-50)]
     public sealed class SimulationBootstrap : MonoBehaviour
     {
-        [Header("Rules")]
-        [SerializeField] private MeasurementProcedure procedure;
+        [Serializable]
+        private sealed class StepDefinition
+        {
+            public WireId redWire = WireId.A;
+            public WireId blackWire = WireId.B;
+            [Min(0f)] public float ohms = 300f;
+            [TextArea(2, 4)] public string instruction = "Place the RED probe on Wire A and the BLACK probe on Wire B.";
+        }
 
-        [Header("Interaction")]
+        [Header("Task")]
+        [SerializeField] private List<StepDefinition> steps = new List<StepDefinition>
+        {
+            new StepDefinition
+            {
+                redWire = WireId.A, blackWire = WireId.B, ohms = 300f,
+                instruction = "Place the RED probe on Wire A and the BLACK probe on Wire B.",
+            },
+            new StepDefinition
+            {
+                redWire = WireId.A, blackWire = WireId.C, ohms = 400f,
+                instruction = "Keep the RED probe on Wire A. Move the BLACK probe from Wire B to Wire C.",
+            },
+        };
+
+        [Tooltip("If off, swapped probes count as wrong.")]
+        [SerializeField] private bool allowReversedProbes;
+
+        [Tooltip("What the meter reads with both probes on the same wire.")]
+        [SerializeField, Min(0f)] private float contactOhms = 0.2f;
+
+        [SerializeField] private AssessmentVerdict expectedVerdict = AssessmentVerdict.Pass;
+
+        [Header("Messages")]
+        [TextArea(2, 4)]
+        [SerializeField] private string completedInstruction = "Both readings recorded. Does the motor winding PASS or FAIL?";
+        [SerializeField] private string wrongCombinationMessage = "Wrong wires for this step. Check which wires the probes are on.";
+        [SerializeField] private string reversedProbesMessage = "The probes are swapped. Put RED and BLACK the other way round.";
+        [SerializeField] private string outOfOrderMessage = "Do the steps in order. Finish the current step first.";
+        [SerializeField] private string correctFeedback = "Good Job!";
+        [SerializeField] private string incorrectFeedback = "Not Correct!";
+        [SerializeField] private string submittedInstruction = "Assessment submitted. Tap RESTART to practise again.";
+
+        [Header("Scene")]
         [SerializeField] private ProbeDragController probeController;
-
-        [Header("Views")]
         [SerializeField] private MultimeterDisplayView meterDisplay;
-        [SerializeField] private BeepPlayer beepPlayer;
-        [SerializeField] private NotepadView notepad;
-        [SerializeField] private InstructionPanelView instructions;
-        [SerializeField] private AssessmentPanelView assessmentPanel;
-        [SerializeField] private ResultPanelView resultPanel;
-        [SerializeField] private ToolbarView toolbar;
+        [SerializeField] private HudView hud;
+
+        [Header("Sounds")]
+        [SerializeField] private AudioSource audioSource;
+        [SerializeField] private AudioClip beep;
+        [SerializeField, Range(0f, 1f)] private float volume = 0.9f;
+        [SerializeField] private AudioClip errorBuzz;
+        [SerializeField, Range(0f, 1f)] private float errorVolume = 0.8f;
+        [Tooltip("Also vibrate the phone on a wrong placement.")]
+        [SerializeField] private bool vibrateOnError = true;
 
         private MeasurementSession session;
         private AssessmentSession assessment;
-        private AssessmentPresenter assessmentPresenter;
         private bool subscribed;
 
-        /// <summary>The running procedure (read-only use by other systems, e.g. assessment).</summary>
         public MeasurementSession Session => session;
-
-        public MeasurementProcedure Procedure => procedure;
-
-        public AssessmentSession Assessment => assessment;
 
         private void Awake()
         {
-            if (procedure == null || probeController == null)
+            // phones default to 30 fps, which makes dragging feel laggy
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 60;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+
+            if (probeController == null || hud == null || steps.Count == 0)
             {
-                Debug.LogError("[SimulationBootstrap] Procedure and probe controller must be assigned.", this);
+                Debug.LogError("[SimulationBootstrap] Steps, probe controller and HUD must be set up.", this);
                 enabled = false;
                 return;
             }
 
-            session = new MeasurementSession(procedure.BuildSteps(), procedure.AllowReversedProbes, procedure.ContactOhms);
-            assessment = new AssessmentSession(procedure.ExpectedVerdict);
-            assessmentPresenter = new AssessmentPresenter(assessment, assessmentPanel, resultPanel,
-                procedure.CorrectFeedback, procedure.IncorrectFeedback);
+            var built = new MeasurementStep[steps.Count];
+            for (int i = 0; i < steps.Count; i++) built[i] = new MeasurementStep(steps[i].redWire, steps[i].blackWire, steps[i].ohms);
+            session = new MeasurementSession(built, allowReversedProbes, contactOhms);
+            assessment = new AssessmentSession(expectedVerdict);
+
+            if (audioSource != null)
+            {
+                audioSource.playOnAwake = false;
+                audioSource.spatialBlend = 0f;
+            }
+            CloseAssessment();
         }
 
         private void OnEnable()
@@ -71,13 +112,12 @@ namespace TechnicalAssessment.Simulation
             session.CurrentStepChanged += HandleCurrentStepChanged;
             session.PlacementRejected += HandlePlacementRejected;
             session.Completed += HandleCompleted;
-            assessmentPresenter.AnswerSubmitted += HandleAnswerSubmitted;
-            assessmentPresenter.RestartRequested += RestartProcedure;
-            if (toolbar != null)
-            {
-                toolbar.ResetProbesClicked += HandleResetProbes;
-                toolbar.RestartClicked += RestartProcedure;
-            }
+            assessment.SelectionChanged += hud.ShowSelection;
+            assessment.Submitted += HandleSubmitted;
+            hud.VerdictClicked += HandleVerdictClicked;
+            hud.SubmitClicked += HandleSubmitClicked;
+            hud.ResetProbesClicked += probeController.ResetProbes;
+            hud.RestartClicked += RestartProcedure;
             subscribed = true;
         }
 
@@ -98,34 +138,26 @@ namespace TechnicalAssessment.Simulation
             session.CurrentStepChanged -= HandleCurrentStepChanged;
             session.PlacementRejected -= HandlePlacementRejected;
             session.Completed -= HandleCompleted;
-            assessmentPresenter.AnswerSubmitted -= HandleAnswerSubmitted;
-            assessmentPresenter.RestartRequested -= RestartProcedure;
-            if (toolbar != null)
-            {
-                toolbar.ResetProbesClicked -= HandleResetProbes;
-                toolbar.RestartClicked -= RestartProcedure;
-            }
+            assessment.SelectionChanged -= hud.ShowSelection;
+            assessment.Submitted -= HandleSubmitted;
+            hud.VerdictClicked -= HandleVerdictClicked;
+            hud.SubmitClicked -= HandleSubmitClicked;
+            hud.ResetProbesClicked -= probeController.ResetProbes;
+            hud.RestartClicked -= RestartProcedure;
             subscribed = false;
         }
 
-        private void OnDestroy()
-        {
-            assessmentPresenter?.Dispose();
-        }
-
-        /// <summary>Clears readings, notes and the answer, returns both probes to the table and restarts at step 1.</summary>
         public void RestartProcedure()
         {
             if (session == null) return;
             probeController.ResetProbes();
-            if (notepad != null) notepad.Clear();
-            if (instructions != null) instructions.ClearFeedback();
-            assessmentPresenter.Reset();
+            hud.ClearNotes();
+            hud.ClearFeedback();
+            assessment.Reset();
+            CloseAssessment();
             session.Reset();
             ShowCurrentStep();
         }
-
-        // ---------------------------------------------------------------- handlers
 
         private void HandleConnectionChanged(ProbePolarity polarity, WireId wire)
         {
@@ -140,71 +172,90 @@ namespace TechnicalAssessment.Simulation
 
         private void HandleStepRecorded(int index, MeasurementStep step)
         {
-            if (beepPlayer != null) beepPlayer.Play();
-
-            string line = ReadingText.NotepadLine(step);
-            if (notepad != null) notepad.AddEntry(line);
-            if (instructions != null) instructions.ShowFeedback("Reading recorded: " + line, FeedbackTone.Success);
+            Play(beep, volume);
+            string line = WireName(step.RedWire) + " + " + WireName(step.BlackWire) + " - " + FormatOhms(step.Ohms) + " Ω";
+            hud.AddNote(line);
+            hud.ShowFeedback("Reading recorded: " + line, FeedbackTone.Success);
         }
 
         private void HandleCurrentStepChanged(int index) => ShowCurrentStep();
 
-        /// <summary>
-        /// Wrong placement: the meter already shows what these wires really read (never the value
-        /// the step asks for); nothing is recorded. The learner gets an error buzz, a short
-        /// vibration on phones, and a warning line saying what was measured and what is wrong.
-        /// </summary>
+        // Wrong placement: error buzz, a short vibration on phones, and a line saying what was measured.
         private void HandlePlacementRejected(PlacementIssue issue)
         {
-            if (beepPlayer != null) beepPlayer.PlayError();
-
-            if (instructions == null) return;
-            string problem = issue == PlacementIssue.OutOfOrder ? procedure.OutOfOrderMessage
-                : issue == PlacementIssue.ReversedProbes ? procedure.ReversedProbesMessage
-                : procedure.WrongCombinationMessage;
-            // Built only on this event (a probe was placed), not per frame.
+            Play(errorBuzz, errorVolume);
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+            if (vibrateOnError) Handheld.Vibrate();
+#endif
+            string problem = issue == PlacementIssue.OutOfOrder ? outOfOrderMessage
+                : issue == PlacementIssue.ReversedProbes ? reversedProbesMessage
+                : wrongCombinationMessage;
             ProbeConnections c = probeController.Connections;
-            string measured = ReadingText.WireName(c.Red) + " + " + ReadingText.WireName(c.Black) + " reads "
-                + ReadingText.FormatReading(session.Reading) + ". ";
-            instructions.ShowFeedback(measured + problem, FeedbackTone.Warning);
+            MeterReading reading = session.Reading;
+            string value = reading.HasValue ? FormatOhms(reading.Ohms) + " Ω" : "OL";
+            hud.ShowFeedback(WireName(c.Red) + " + " + WireName(c.Black) + " reads " + value + ". " + problem, FeedbackTone.Warning);
         }
 
         private void HandleCompleted()
         {
-            if (instructions != null) instructions.ShowCompleted(procedure.CompletedInstruction);
-            assessmentPresenter.Open();
+            hud.ShowStatus("READINGS DONE", completedInstruction);
+            assessment.Open();
+            hud.ShowSelection(assessment.Selected);
+            hud.SetAssessmentVisible(true);
         }
 
-        /// <summary>After SUBMIT the readings are put away (as in the reference) and the probes go back to the table.</summary>
-        private void HandleAnswerSubmitted(AssessmentResult result)
+        private void HandleVerdictClicked(AssessmentVerdict verdict) => assessment.Select(verdict);
+
+        private void HandleSubmitClicked() => assessment.Submit();
+
+        // The readings are put away after SUBMIT and the probes go back to the table.
+        private void HandleSubmitted(AssessmentResult result)
         {
-            if (notepad != null) notepad.Clear();
+            hud.SetAssessmentVisible(false);
+            hud.ShowResult(result.IsCorrect, result.IsCorrect ? correctFeedback : incorrectFeedback,
+                "Your answer: " + result.Selected.ToString().ToUpperInvariant());
+            hud.ClearNotes();
             probeController.ResetProbes();
-            if (instructions != null)
-            {
-                instructions.ClearFeedback();
-                instructions.ShowStatus("SUBMITTED", procedure.SubmittedInstruction);
-            }
+            hud.ClearFeedback();
+            hud.ShowStatus("SUBMITTED", submittedInstruction);
         }
 
-        private void HandleResetProbes() => probeController.ResetProbes();
+        private void CloseAssessment()
+        {
+            hud.ShowSelection(AssessmentVerdict.None);
+            hud.SetAssessmentVisible(false);
+            hud.HideResult();
+        }
 
         private void ShowCurrentStep()
         {
-            if (instructions == null) return;
-            if (assessment != null && assessment.IsSubmitted)
+            if (assessment.IsSubmitted)
             {
-                instructions.ShowStatus("SUBMITTED", procedure.SubmittedInstruction);
+                hud.ShowStatus("SUBMITTED", submittedInstruction);
                 return;
             }
             if (session.IsComplete)
             {
-                instructions.ShowCompleted(procedure.CompletedInstruction);
+                hud.ShowStatus("READINGS DONE", completedInstruction);
                 return;
             }
 
             int index = session.CurrentStepIndex;
-            instructions.ShowStep(index, session.StepCount, procedure.GetStep(index).instruction);
+            hud.ShowStep(index, session.StepCount, steps[index].instruction);
+        }
+
+        private void Play(AudioClip clip, float clipVolume)
+        {
+            if (audioSource != null && clip != null) audioSource.PlayOneShot(clip, clipVolume);
+        }
+
+        private static string WireName(WireId wire) => wire == WireId.None ? "-" : "Wire " + wire;
+
+        private static string FormatOhms(float ohms)
+        {
+            return Mathf.Approximately(ohms, Mathf.Round(ohms))
+                ? Mathf.RoundToInt(ohms).ToString(CultureInfo.InvariantCulture)
+                : ohms.ToString("0.0", CultureInfo.InvariantCulture);
         }
     }
 }
