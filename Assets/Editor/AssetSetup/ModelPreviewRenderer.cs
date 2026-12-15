@@ -93,6 +93,43 @@ namespace TechnicalAssessment.EditorTools
             Capture(cam, 2400, 1080, "Temp/ScenePreview.png");
         }
 
+        /// <summary>
+        /// Renders the main camera, including screen-space UI, to a PNG (debug tools, also in Play
+        /// mode). Overlay canvases are not part of a camera render, so they are switched to
+        /// camera space for the capture and restored afterwards.
+        /// </summary>
+        internal static void CaptureMain(string path)
+        {
+            Camera cam = Camera.main;
+            if (cam == null) return;
+
+            var overlays = new System.Collections.Generic.List<Canvas>();
+            foreach (Canvas canvas in Object.FindObjectsByType<Canvas>())
+            {
+                if (canvas.isRootCanvas && canvas.renderMode == RenderMode.ScreenSpaceOverlay) overlays.Add(canvas);
+            }
+
+            try
+            {
+                foreach (Canvas canvas in overlays)
+                {
+                    canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                    canvas.worldCamera = cam;
+                    canvas.planeDistance = cam.nearClipPlane + 0.01f;
+                }
+                Canvas.ForceUpdateCanvases();
+                Capture(cam, 2400, 1080, path);
+            }
+            finally
+            {
+                foreach (Canvas canvas in overlays)
+                {
+                    canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                    canvas.worldCamera = null;
+                }
+            }
+        }
+
         private static void Capture(Camera cam, int width, int height, string path)
         {
             var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };

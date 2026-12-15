@@ -61,8 +61,9 @@ namespace TechnicalAssessment.EditorTools
 
         private static void ConfigureMultimeterTextures()
         {
-            ConfigureTexture(TexturesFolder + "/MULTIMETER_base_color.png", isNormalMap: false, isSRGB: true);
-            ConfigureTexture(TexturesFolder + "/MULTIMETER_emission_color.png", isNormalMap: false, isSRGB: true);
+            // "_blank" variants have the printed "1888" digits removed; the live reading is drawn there.
+            ConfigureTexture(TexturesFolder + "/MULTIMETER_base_color_blank.png", isNormalMap: false, isSRGB: true);
+            ConfigureTexture(TexturesFolder + "/MULTIMETER_emission_color_blank.png", isNormalMap: false, isSRGB: true);
             ConfigureTexture(TexturesFolder + "/MULTIMETER_metallic_smoothness.png", isNormalMap: false, isSRGB: false);
             ConfigureTexture(TexturesFolder + "/MULTIMETER_normal.png", isNormalMap: true, isSRGB: false);
         }
@@ -95,7 +96,7 @@ namespace TechnicalAssessment.EditorTools
         {
             Material mat = GetOrCreateMaterial(MaterialsFolder + "/Multimeter/M_Multimeter.mat", lit);
 
-            mat.SetTexture("_BaseMap", LoadTexture("MULTIMETER_base_color.png"));
+            mat.SetTexture("_BaseMap", LoadTexture("MULTIMETER_base_color_blank.png"));
             mat.SetColor("_BaseColor", Color.white);
 
             mat.SetTexture("_MetallicGlossMap", LoadTexture("MULTIMETER_metallic_smoothness.png"));
@@ -108,7 +109,7 @@ namespace TechnicalAssessment.EditorTools
             mat.SetFloat("_BumpScale", 1f);
             mat.EnableKeyword("_NORMALMAP");
 
-            mat.SetTexture("_EmissionMap", LoadTexture("MULTIMETER_emission_color.png"));
+            mat.SetTexture("_EmissionMap", LoadTexture("MULTIMETER_emission_color_blank.png"));
             mat.SetColor("_EmissionColor", new Color(0.55f, 0.55f, 0.55f));
             mat.EnableKeyword("_EMISSION");
             mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeIndirectEmission;

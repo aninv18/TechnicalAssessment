@@ -30,8 +30,11 @@ namespace TechnicalAssessment.Simulation.Probes
         [Header("Shape")]
         [SerializeField, Min(0.0005f)] private float radius = 0.0022f;
 
-        [Tooltip("How far the cable runs straight out of each end before curving.")]
+        [Tooltip("How far the cable runs straight out of the socket before curving.")]
         [SerializeField, Min(0f)] private float tangentLength = 0.05f;
+
+        [Tooltip("How far the cable runs straight out of the back of the probe before curving.")]
+        [SerializeField, Min(0f)] private float endTangentLength = 0.025f;
 
         [Tooltip("Downward sag as a fraction of the distance between the ends.")]
         [SerializeField, Range(0f, 1f)] private float sag = 0.3f;
@@ -39,8 +42,17 @@ namespace TechnicalAssessment.Simulation.Probes
         [Tooltip("World height the cable cannot sink below (the table top).")]
         [SerializeField] private float floorHeight;
 
+        [Tooltip("Colliders the cable drapes over instead of passing through (e.g. the motor housing).")]
+        [SerializeField] private LayerMask obstacleLayers;
+
+        [Tooltip("How far above each cable point to start the downward obstacle check.")]
+        [SerializeField, Min(0.01f)] private float obstacleProbeHeight = 0.4f;
+
         [Header("Resolution")]
-        [SerializeField, Range(4, 64)] private int segments = 28;
+        [SerializeField, Range(4, 64)] private int segments = 36;
+
+        [Tooltip("Smoothing passes applied after draping, so lifted sections curve instead of stepping.")]
+        [SerializeField, Range(0, 6)] private int smoothingPasses = 3;
         [SerializeField, Range(3, 16)] private int sides = 8;
 
         private Mesh mesh;
@@ -170,7 +182,7 @@ namespace TechnicalAssessment.Simulation.Probes
             // Ends leave straight out of the socket / probe; gravity is added as a droop that is
             // zero (with zero slope) at both ends, so the cable never dives back into the meter.
             Vector3 p1 = p0 + start.TransformDirection(startDirection).normalized * tangentLength;
-            Vector3 p2 = p3 + end.TransformDirection(endDirection).normalized * tangentLength;
+            Vector3 p2 = p3 + end.TransformDirection(endDirection).normalized * endTangentLength;
 
             float minY = floorHeight + radius;
             for (int i = 0; i <= segments; i++)
@@ -178,11 +190,16 @@ namespace TechnicalAssessment.Simulation.Probes
                 float u = (float)i / segments;
                 float droop = 16f * u * u * (1f - u) * (1f - u);
                 Vector3 c = Bezier(p0, p1, p2, p3, u) + Vector3.down * (sagDepth * droop);
-                // keep the cable resting on the table instead of passing through it
-                if (i > 0 && i < segments && c.y < minY) c.y = minY;
+                if (i > 0 && i < segments)
+                {
+                    // keep the cable resting on the table / draped over obstacles
+                    if (c.y < minY) c.y = minY;
+                    c.y = LiftAboveObstacles(c);
+                }
                 centers[i] = c;
             }
 
+            Smooth(minY);
             BuildTube();
 
             lastStartPos = start.position;
@@ -190,6 +207,41 @@ namespace TechnicalAssessment.Simulation.Probes
             lastStartRot = start.rotation;
             lastEndRot = end.rotation;
             dirty = false;
+        }
+
+        /// <summary>
+        /// Relaxes interior points towards their neighbours (ends stay fixed), re-applying the
+        /// floor and obstacle limits each pass. Works in place on the centre buffer.
+        /// </summary>
+        private void Smooth(float minY)
+        {
+            for (int pass = 0; pass < smoothingPasses; pass++)
+            {
+                Vector3 previous = centers[0];
+                for (int i = 1; i < segments; i++)
+                {
+                    Vector3 current = centers[i];
+                    Vector3 relaxed = (previous + current * 2f + centers[i + 1]) * 0.25f;
+                    if (relaxed.y < minY) relaxed.y = minY;
+                    relaxed.y = LiftAboveObstacles(relaxed);
+                    centers[i] = relaxed;
+                    previous = current;
+                }
+            }
+        }
+
+        /// <summary>Raises a cable point onto the top of any obstacle collider below/around it.</summary>
+        private float LiftAboveObstacles(Vector3 point)
+        {
+            if (obstacleLayers.value == 0) return point.y;
+
+            var origin = new Vector3(point.x, point.y + obstacleProbeHeight, point.z);
+            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, obstacleProbeHeight, obstacleLayers, QueryTriggerInteraction.Ignore))
+            {
+                float top = hit.point.y + radius;
+                if (top > point.y) return top;
+            }
+            return point.y;
         }
 
         private void BuildTube()

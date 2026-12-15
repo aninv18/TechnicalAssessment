@@ -1,9 +1,13 @@
 using System.Collections.Generic;
 using TechnicalAssessment.Core;
 using TechnicalAssessment.Simulation;
+using TechnicalAssessment.Simulation.Audio;
+using TechnicalAssessment.Simulation.Measurement;
 using TechnicalAssessment.Simulation.Probes;
 using TechnicalAssessment.Simulation.Wiring;
 using TMPro;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -39,6 +43,13 @@ namespace TechnicalAssessment.EditorTools
             (WireId.B, "polySurface8", "polySurface12", "Black"),
             (WireId.C, "polySurface9", "polySurface16", "Green"),
         };
+
+        // Blanked digit area of the LCD in the multimeter texture (UV), measured from the base colour map.
+        private static readonly Vector2 LcdDigitsUvMin = new Vector2(0.3535f, 0.3447f);
+        private static readonly Vector2 LcdDigitsUvMax = new Vector2(0.4878f, 0.4448f);
+
+        private const string ProcedurePath = "Assets/Data/MotorWindingProcedure.asset";
+        private const string BeepPath = "Assets/Audio/MeterBeep.wav";
 
         // Socket centres in the multimeter texture (UV), measured from the base colour map.
         private static readonly Vector2 SocketUvVOhm = new Vector2(0.7385f, 0.0469f);
@@ -76,6 +87,10 @@ namespace TechnicalAssessment.EditorTools
             motor.transform.SetPositionAndRotation(MotorPosition, Quaternion.identity);
             FaceTerminalsTowards(motor, new Vector3(0.4f, 0f, -1f).normalized);
 
+            // Collider on the housing so the test leads drape over it rather than through it.
+            Transform housing = FindDeep(motor.transform, "HOUSING_DARK_BROWN");
+            if (housing != null) housing.gameObject.AddComponent<MeshCollider>();
+
             // --- Multimeter lying back on the table, face up towards the camera
             var meter = (GameObject)PrefabUtility.InstantiatePrefab(meterPrefab);
             meter.transform.rotation =
@@ -87,6 +102,7 @@ namespace TechnicalAssessment.EditorTools
 
             Transform socketVOhm = CreateSocket(meter, "Socket_VOhm (red)", SocketUvVOhm);
             Transform socketCom = CreateSocket(meter, "Socket_COM (black)", SocketUvCom);
+            MultimeterDisplayView lcd = CreateLcdDisplay(meter);
 
             // --- Wire contacts and labels
             var contactsRoot = new GameObject("WireContacts").transform;
@@ -110,6 +126,8 @@ namespace TechnicalAssessment.EditorTools
             CreateLead("Lead_Black", socketCom, black.LeadAnchor, cableBlack);
 
             BuildLabels(contacts, cam, unlit);
+            ProbeDragController controller = BuildInteraction(cam, new[] { red, black }, contacts);
+            BuildSimulation(controller, lcd);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             RegisterInBuildSettings();
@@ -169,6 +187,67 @@ namespace TechnicalAssessment.EditorTools
             return cam;
         }
 
+        // ---------------------------------------------------------------- interaction
+
+        private static ProbeDragController BuildInteraction(Camera cam, ProbeView[] probes, List<WireContactPoint> contacts)
+        {
+            var go = new GameObject("Probe Interaction");
+            var controller = go.AddComponent<ProbeDragController>();
+            var so = new SerializedObject(controller);
+            so.FindProperty("viewCamera").objectReferenceValue = cam;
+
+            SerializedProperty probeArray = so.FindProperty("probes");
+            probeArray.arraySize = probes.Length;
+            for (int i = 0; i < probes.Length; i++) probeArray.GetArrayElementAtIndex(i).objectReferenceValue = probes[i];
+
+            SerializedProperty contactArray = so.FindProperty("contacts");
+            contactArray.arraySize = contacts.Count;
+            for (int i = 0; i < contacts.Count; i++) contactArray.GetArrayElementAtIndex(i).objectReferenceValue = contacts[i];
+
+            so.FindProperty("probeLayers").intValue = 1 << LayerMask.NameToLayer(SimulationLayers.Probe);
+            so.FindProperty("contactLayers").intValue = 1 << LayerMask.NameToLayer(SimulationLayers.WireContact);
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            // UI event system (uGUI + Input System) so screen buttons can block probe picking.
+            var events = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+            events.transform.SetAsLastSibling();
+            return controller;
+        }
+
+        /// <summary>Procedure asset, beep, UI and the bootstrap that connects them.</summary>
+        private static void BuildSimulation(ProbeDragController controller, MultimeterDisplayView lcd)
+        {
+            MeasurementProcedure procedure = Load<MeasurementProcedure>(ProcedurePath);
+            if (procedure == null)
+            {
+                ModelAssetSetup.EnsureFolder("Assets/Data");
+                procedure = ScriptableObject.CreateInstance<MeasurementProcedure>();
+                AssetDatabase.CreateAsset(procedure, ProcedurePath);
+            }
+
+            var beepGo = new GameObject("Meter Beep", typeof(AudioSource));
+            var beep = beepGo.AddComponent<BeepPlayer>();
+            var beepSo = new SerializedObject(beep);
+            beepSo.FindProperty("beep").objectReferenceValue = Load<AudioClip>(BeepPath);
+            beepSo.ApplyModifiedPropertiesWithoutUndo();
+
+            MotorTestUiBuilder.Result ui = MotorTestUiBuilder.Build(notepadRows: 4);
+
+            var root = new GameObject("Simulation");
+            var bootstrap = root.AddComponent<SimulationBootstrap>();
+            var so = new SerializedObject(bootstrap);
+            so.FindProperty("procedure").objectReferenceValue = procedure;
+            so.FindProperty("probeController").objectReferenceValue = controller;
+            so.FindProperty("meterDisplay").objectReferenceValue = lcd;
+            so.FindProperty("beepPlayer").objectReferenceValue = beep;
+            so.FindProperty("notepad").objectReferenceValue = ui.Notepad;
+            so.FindProperty("instructions").objectReferenceValue = ui.Instructions;
+            so.FindProperty("assessmentPanel").objectReferenceValue = ui.Assessment;
+            so.FindProperty("resultPanel").objectReferenceValue = ui.ResultCard;
+            so.FindProperty("toolbar").objectReferenceValue = ui.Toolbar;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         // ---------------------------------------------------------------- motor
 
         private static void FaceTerminalsTowards(GameObject motor, Vector3 desiredFlat)
@@ -196,11 +275,10 @@ namespace TechnicalAssessment.EditorTools
             sphere.isTrigger = true;
             sphere.radius = 0.006f;
 
-            // Probe pose on this terminal: tip on the screw head, body leaning out and up.
+            // Tip rests on the screw head; forward points out of the terminal face.
             var snap = new GameObject("SnapPoint").transform;
             snap.SetParent(go.transform, false);
-            Vector3 body = (outward + Vector3.up * 0.75f).normalized;
-            snap.rotation = Quaternion.FromToRotation(Vector3.up, body);
+            snap.rotation = Quaternion.LookRotation(outward, Vector3.up);
 
             var contact = go.AddComponent<WireContactPoint>();
             var so = new SerializedObject(contact);
@@ -221,10 +299,11 @@ namespace TechnicalAssessment.EditorTools
             var root = new GameObject("WireLabels").transform;
             Vector3 right = Vector3.ProjectOnPlane(cam.transform.right, Vector3.up).normalized;
 
-            // Stack the tags in a column to the right of the terminal block, ordered top to bottom
-            // by terminal height so the leader lines never cross.
+            // Stack the tags in a column above and to the right of the terminal block (clear of
+            // both probes: red rests up-left, black down-right), ordered top to bottom by terminal
+            // height so the leader lines never cross.
             contacts.Sort((a, b) => b.transform.position.y.CompareTo(a.transform.position.y));
-            Vector3 columnTop = contacts[0].transform.position + right * 0.06f + Vector3.up * 0.02f;
+            Vector3 columnTop = contacts[0].transform.position + right * 0.048f + Vector3.up * 0.058f;
 
             for (int i = 0; i < contacts.Count; i++)
             {
@@ -273,11 +352,16 @@ namespace TechnicalAssessment.EditorTools
         // ---------------------------------------------------------------- multimeter
 
         /// <summary>
-        /// Finds the point on the meter body whose texture coordinate is <paramref name="uv"/>
-        /// (front-facing triangles only) and creates a child transform there, facing out of the socket.
+        /// Finds the point on the meter body whose texture coordinate is <paramref name="uv"/>.
+        /// UV islands can be mirrored or shared, so of the matching triangles the one facing most
+        /// along the dial face (the meter root's forward axis) wins. Returns false if none match.
         /// </summary>
-        private static Transform CreateSocket(GameObject meter, string name, Vector2 uv)
+        private static bool TryUvToWorld(GameObject meter, Vector2 uv, out Vector3 position, out Vector3 normal)
         {
+            Vector3 faceNormal = meter.transform.forward;
+            position = meter.transform.position;
+            normal = faceNormal;
+
             MeshFilter body = null;
             foreach (MeshFilter mf in meter.GetComponentsInChildren<MeshFilter>())
             {
@@ -286,7 +370,7 @@ namespace TechnicalAssessment.EditorTools
             if (body == null)
             {
                 Debug.LogError("[MotorTestSceneBuilder] Multimeter BODY mesh not found.");
-                return meter.transform;
+                return false;
             }
 
             Mesh mesh = body.sharedMesh;
@@ -294,11 +378,7 @@ namespace TechnicalAssessment.EditorTools
             Vector2[] uvs = mesh.uv;
             int[] tris = mesh.triangles;
             Transform t = body.transform;
-            // The dial face points along the meter root's forward axis; UV islands can be mirrored
-            // or shared, so pick the matching triangle that faces most along it.
-            Vector3 faceNormal = meter.transform.forward;
             float bestScore = float.NegativeInfinity;
-            Vector3 bestPos = Vector3.zero, bestNormal = faceNormal;
             for (int i = 0; i < tris.Length; i += 3)
             {
                 Vector2 a = uvs[tris[i]], b = uvs[tris[i + 1]], c = uvs[tris[i + 2]];
@@ -308,26 +388,72 @@ namespace TechnicalAssessment.EditorTools
                 Vector3 pb = t.TransformPoint(verts[tris[i + 1]]);
                 Vector3 pc = t.TransformPoint(verts[tris[i + 2]]);
                 Vector3 n = Vector3.Cross(pb - pa, pc - pa).normalized;
+                if (Vector3.Dot(n, faceNormal) < 0f) n = -n;
                 float score = Vector3.Dot(n, faceNormal);
                 if (score > bestScore)
                 {
                     bestScore = score;
-                    bestPos = pa * w.x + pb * w.y + pc * w.z;
-                    bestNormal = n;
+                    position = pa * w.x + pb * w.y + pc * w.z;
+                    normal = n;
                 }
             }
 
             if (float.IsNegativeInfinity(bestScore))
             {
-                Debug.LogWarning($"[MotorTestSceneBuilder] UV {uv} not found on the meter; socket placed at meter origin.");
+                Debug.LogWarning($"[MotorTestSceneBuilder] UV {uv} not found on the meter.");
+                return false;
             }
-            if (Vector3.Dot(bestNormal, faceNormal) < 0f) bestNormal = -bestNormal;
+            return true;
+        }
 
+        /// <summary>Child transform on the meter at a socket, facing out of it.</summary>
+        private static Transform CreateSocket(GameObject meter, string name, Vector2 uv)
+        {
+            TryUvToWorld(meter, uv, out Vector3 position, out Vector3 normal);
             var socket = new GameObject(name).transform;
             socket.SetParent(meter.transform, false);
-            socket.position = bestPos;
-            socket.rotation = Quaternion.LookRotation(bestNormal, meter.transform.up);
+            socket.position = position;
+            socket.rotation = Quaternion.LookRotation(normal, meter.transform.up);
             return socket;
+        }
+
+        /// <summary>
+        /// Places a TextMeshPro over the blanked digit area of the LCD, sized and oriented from the
+        /// UV rectangle's edges so it lines up with the printed display.
+        /// </summary>
+        private static MultimeterDisplayView CreateLcdDisplay(GameObject meter)
+        {
+            Vector2 min = LcdDigitsUvMin, max = LcdDigitsUvMax, mid = (min + max) * 0.5f;
+            TryUvToWorld(meter, new Vector2(min.x, mid.y), out Vector3 left, out Vector3 normal);
+            TryUvToWorld(meter, new Vector2(max.x, mid.y), out Vector3 right, out _);
+            TryUvToWorld(meter, new Vector2(mid.x, min.y), out Vector3 bottom, out _);
+            TryUvToWorld(meter, new Vector2(mid.x, max.y), out Vector3 top, out _);
+
+            var go = new GameObject("LCD Reading");
+            go.transform.SetParent(meter.transform, false);
+            go.transform.position = (left + right) * 0.5f + normal * 0.0004f;
+            // TextMeshPro is read looking along its +Z, so +Z points into the meter.
+            go.transform.rotation = Quaternion.LookRotation(-normal, (top - bottom).normalized);
+
+            var text = go.AddComponent<TextMeshPro>();
+            // Auto-size fits the font's full line height (ascender + descender), so the box is made
+            // taller than the digit area for the numerals themselves to fill it.
+            text.rectTransform.sizeDelta = new Vector2(Vector3.Distance(left, right) * 0.96f, Vector3.Distance(bottom, top) * 1.4f);
+            text.alignment = TextAlignmentOptions.MidlineRight;
+            text.color = new Color(0.07f, 0.07f, 0.08f);
+            text.fontStyle = FontStyles.Bold;
+            text.enableAutoSizing = true;
+            text.fontSizeMin = 0.001f;
+            text.fontSizeMax = 50f;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.text = "OL";
+            go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+
+            var view = go.AddComponent<MultimeterDisplayView>();
+            var so = new SerializedObject(view);
+            so.FindProperty("valueText").objectReferenceValue = text;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return view;
         }
 
         private static bool Barycentric(Vector2 p, Vector2 a, Vector2 b, Vector2 c, out Vector3 weights)
@@ -379,6 +505,7 @@ namespace TechnicalAssessment.EditorTools
             so.FindProperty("tangentLength").floatValue = 0.05f;
             so.FindProperty("sag").floatValue = 0.3f;
             so.FindProperty("floorHeight").floatValue = 0f;
+            so.FindProperty("obstacleLayers").intValue = 1 << 0; // Default layer: table + motor housing
             so.ApplyModifiedPropertiesWithoutUndo();
             cable.Refresh();
         }

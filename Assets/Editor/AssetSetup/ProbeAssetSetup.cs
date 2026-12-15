@@ -66,6 +66,7 @@ namespace TechnicalAssessment.EditorTools
                 Transform leadAnchor = FindChild(instance.transform, "LeadAnchor");
 
                 var view = instance.AddComponent<ProbeView>();
+                instance.AddComponent<ProbeMover>();
                 var so = new SerializedObject(view);
                 so.FindProperty("polarity").enumValueIndex = (int)polarity;
                 so.FindProperty("tipPoint").objectReferenceValue = tipPoint;
