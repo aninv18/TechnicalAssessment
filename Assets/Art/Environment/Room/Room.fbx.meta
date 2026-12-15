@@ -3,7 +3,397 @@ guid: db15ce7d9f34c0744b302340413a9363
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 1984
+    second: {fileID: 2100000, guid: 673531ef81037c642ae47f4ef044ae29, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Baseboard_material
+    second: {fileID: 2100000, guid: 1c8238aadfd82df42badd7d83829e72f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Books Cover.001
+    second: {fileID: 2100000, guid: 72bdb239354b04d4aa279d542e4580d0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Books Cover.002
+    second: {fileID: 2100000, guid: baa518773e3d5144a9e4cf70b1b6882f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Brown lacquered wood watch
+    second: {fileID: 2100000, guid: 22c394d4ae97569478eaf65f8dce02d4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Ceiling_material
+    second: {fileID: 2100000, guid: c8c559f902596fe439a37fe7b12f840e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Coffee table
+    second: {fileID: 2100000, guid: 6f2f76b9e092c8845b0d468075c4bc61, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Cover book-02
+    second: {fileID: 2100000, guid: 581b9f62b7c0bd04a926f7efc45f7bce, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Cover book-03
+    second: {fileID: 2100000, guid: 0703dd75f2dd7914fb03c704d6990ce3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Cover book-03.001
+    second: {fileID: 2100000, guid: 973cd949abfeb7c4086824414750276f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Cover book-03.002
+    second: {fileID: 2100000, guid: 6dd259bb870a36b4bb98c4c59d91d2b1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Degradable Metal
+    second: {fileID: 2100000, guid: 7af04cfecea1f044a81b0ae7a8d05a5e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Fabric 01
+    second: {fileID: 2100000, guid: 365a28d8306823a4aab9d5c3c38f09da, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Floor_material
+    second: {fileID: 2100000, guid: 5678f929dd84af240a3b066c2d7f9989, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Glass
+    second: {fileID: 2100000, guid: e6f3d39e9ec68ef4cb6a6dc71833cf2c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Glass.001
+    second: {fileID: 2100000, guid: 8c34185bad8cdd14b841c031c9519735, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: "MDF Freij\xF3 - Guararapis"
+    second: {fileID: 2100000, guid: f6150c4de3c41e14e8801566acfda627, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Marble
+    second: {fileID: 2100000, guid: ccb380d95ca9fe24da574f1cf2678743, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Material.004
+    second: {fileID: 2100000, guid: 0a9feeb6d3a8df449abaa0ff090b1ebd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Material.005
+    second: {fileID: 2100000, guid: c75cd32496c95934aafdd59ade1e9758, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Matt paint black
+    second: {fileID: 2100000, guid: fdd1014015c21ee448cb1da4eb1bbe02, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Matt paint white
+    second: {fileID: 2100000, guid: 8bace3a29ecb0d140a75d684b9c583a5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PVC
+    second: {fileID: 2100000, guid: 42376fb2221b244479780e86e8a5880d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Plastered Wall
+    second: {fileID: 2100000, guid: acecba02bb3490b46bc157f9048e101d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Plastic
+    second: {fileID: 2100000, guid: 5423ecabaf661d648b11064b9e8ede8d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Procedrual Cement wall
+    second: {fileID: 2100000, guid: dfad6672706c91f438f363bf89708e4f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Procedural Dirt
+    second: {fileID: 2100000, guid: eef1f5803a68acf488c90907a2b611ed, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Screen (tv)
+    second: {fileID: 2100000, guid: a13074d9ad6855247a6014761f11a777, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: argola azul
+    second: {fileID: 2100000, guid: 4381af2d2bdaef44c965c8137b1cf38e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: argola branco
+    second: {fileID: 2100000, guid: 46ffc8f7cbdf0da4da6760136c0491a8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: argola laranja
+    second: {fileID: 2100000, guid: 6344a564c1900c546abb1d8e85881c73, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: argola verde
+    second: {fileID: 2100000, guid: 437305b112c05b04a867f89ca6ea850d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: argola vermelha
+    second: {fileID: 2100000, guid: 27b7c559a959342499794945b39881ac, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: argolaAMARELO.001
+    second: {fileID: 2100000, guid: b527e936f4db3864ca22a5c9fe17b09c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: black metal capo
+    second: {fileID: 2100000, guid: 94808b256e34b7e4387c84c68e78eda5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: black metal doll
+    second: {fileID: 2100000, guid: 32750ba4398ffd84eb7652cf801f57a2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: black plastic watch
+    second: {fileID: 2100000, guid: da32cc9daffbf664d82b232fe65a0ef9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: black.001
+    second: {fileID: 2100000, guid: e894810a618a1e14a97cb3743c476b54, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: book_cover.005
+    second: {fileID: 2100000, guid: 735827e2798438047864c5831012dfad, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: book_cover.006
+    second: {fileID: 2100000, guid: c79a04f7610c2b2479c62c71fe3ed0cc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: book_cover.007
+    second: {fileID: 2100000, guid: 785f8c85a3e419949964706ab6529105, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: book_paper
+    second: {fileID: 2100000, guid: b23dc643504d6d1459d678ec222f9f8c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: branch
+    second: {fileID: 2100000, guid: 2a20a4b16890e6941a14d834dcedfccd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: brown wood watch
+    second: {fileID: 2100000, guid: 852bf8ca65e2410409025481d4a6eec3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ceramic
+    second: {fileID: 2100000, guid: 6c2ad93692cdc574987e52ce0f96aaef, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: concrete vase
+    second: {fileID: 2100000, guid: 757922267efbcf74cb95491c28f42f72, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: design
+    second: {fileID: 2100000, guid: c43bc8a94903ffd4ca10d1edda4b8696, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: edge paper
+    second: {fileID: 2100000, guid: dd0262b9b1ffc454f8e4fd59e5d2074c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: edge paper.001
+    second: {fileID: 2100000, guid: 54f9abe91b8635d4ba3827163619ef45, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: edge paper.002
+    second: {fileID: 2100000, guid: d78e04b6bcb1ad44bb3f678615893ce2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: edge paper.003
+    second: {fileID: 2100000, guid: 32ef3dc52ba36bf4fb9864a6f42b2ee6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: edge paper.004
+    second: {fileID: 2100000, guid: 6eb25f5267a5db94f8bd15fd6ab9a60a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: edge.001
+    second: {fileID: 2100000, guid: c61b5c3d1166e5b4397ae10665d87663, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: factful
+    second: {fileID: 2100000, guid: da63499f93f17d044bf39d97ef157a73, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: factful.001
+    second: {fileID: 2100000, guid: ad67cc626f85d1746bd97b5f0a197e37, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: frame
+    second: {fileID: 2100000, guid: ef2911301d169724499cd68fa0df06d7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: greenbook
+    second: {fileID: 2100000, guid: a955730431aa5994eaeb538c5bcd48b8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ground
+    second: {fileID: 2100000, guid: 52b6415ffd581fe46a8876f562aeac93, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: how to
+    second: {fileID: 2100000, guid: 2a9a4318d277b8241944a055dc535a87, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: hygge
+    second: {fileID: 2100000, guid: 48fab602871ffc1418b4f3ab0968f9c3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ikigai
+    second: {fileID: 2100000, guid: 69589d6be903d164abd302a108223d66, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: leaf
+    second: {fileID: 2100000, guid: 2df27b78b65575041a5ab209fb652354, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: light wood watch
+    second: {fileID: 2100000, guid: 12bb3dab0274ade4db4ee45cc9c5cf79, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: metal watch
+    second: {fileID: 2100000, guid: 4c4f2888951e80a4cb133c4b3656affc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: murano glass
+    second: {fileID: 2100000, guid: 7bd7a57467cb2bb4c89480d07b78e5be, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: pages
+    second: {fileID: 2100000, guid: 9faa4dd7e6c763d49b75724369953b0b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: paper
+    second: {fileID: 2100000, guid: 26920237839a1a842ab0c1a267534623, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: paper.001
+    second: {fileID: 2100000, guid: 988283e2487d34741911e8e173fd00e1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: plant
+    second: {fileID: 2100000, guid: 287808962af695242a430d845d2e2367, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: red glass jug
+    second: {fileID: 2100000, guid: 9b7ada9a48d3f194496759f94ecd21e9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: rug.001
+    second: {fileID: 2100000, guid: 56f17f4630b248d4197e250a2357919e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sapiens
+    second: {fileID: 2100000, guid: bdc0847874065324e8f4e3830087833e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: subtle
+    second: {fileID: 2100000, guid: 96c07dd8283ab254baf9529c794fb7b7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: white plastic capo
+    second: {fileID: 2100000, guid: 208dd2e60f7152c4a8bd904f70c3f4b1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: white.001
+    second: {fileID: 2100000, guid: 886dcb4fb0feebc40b666dfb0e1343ca, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: wood (Oak Matt Antracite Gray)
+    second: {fileID: 2100000, guid: 8c3ee528ccb1d15488965ba0258b780c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: wood doll
+    second: {fileID: 2100000, guid: 184a2113825e82042a6ad66943f05784, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: wooden puppet
+    second: {fileID: 2100000, guid: 8ec738a9ab41ebf4f9ec74979e0f6800, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

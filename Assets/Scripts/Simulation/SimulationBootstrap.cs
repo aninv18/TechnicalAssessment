@@ -81,6 +81,7 @@ namespace TechnicalAssessment.Simulation
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            Time.fixedDeltaTime = 1f / 30f; // physics only answers the probes' ray checks
 
             if (probeController == null || hud == null || steps.Count == 0)
             {
