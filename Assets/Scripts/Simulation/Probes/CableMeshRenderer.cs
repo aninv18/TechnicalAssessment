@@ -5,9 +5,12 @@ namespace TechnicalAssessment.Simulation.Probes
 {
     /// <summary>
     /// Draws a round test-lead cable between two transforms (meter socket and probe back)
-    /// as a tube mesh along a sagging cubic Bezier curve. The mesh is rebuilt only when
-    /// either end moves, and all buffers are allocated once, so dragging causes no garbage.
-    /// Runs in edit mode as well so the cables are visible while laying out the scene.
+    /// as a tube mesh along a sagging cubic Bezier curve, draped over obstacles. The cable can
+    /// be loosely coiled like a real curly lead: the coil is added only to the rendered path
+    /// (the drape is solved on a coarse centre line), with straight runs at both ends. The mesh
+    /// is rebuilt only when either end moves, and all buffers are allocated once, so dragging
+    /// causes no garbage. Runs in edit mode as well so the cables are visible while laying out
+    /// the scene.
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]
@@ -51,6 +54,22 @@ namespace TechnicalAssessment.Simulation.Probes
         [Tooltip("Bend radius used where the cable rolls over an edge (stiffness); 0 = sharp drape.")]
         [SerializeField, Min(0f)] private float drapeBendRadius = 0.014f;
 
+        [Header("Coil")]
+        [Tooltip("Radius of the coil (centre line to the cable's middle); 0 = straight cable.")]
+        [SerializeField, Min(0f)] private float coilRadius = 0.0026f;
+
+        [Tooltip("Cable length per full turn of the coil when the cable is relaxed.")]
+        [SerializeField, Min(0.002f)] private float coilPitch = 0.011f;
+
+        [Tooltip("Cable length up to which the coil keeps its relaxed shape. Stretched further, it keeps the same number of turns: they spread apart and flatten, like a real curly cord.")]
+        [SerializeField, Min(0.01f)] private float coilRelaxedLength = 0.2f;
+
+        [Tooltip("Straight run at each end before the coil starts (it fades in over this length).")]
+        [SerializeField, Min(0f)] private float coilStraightEnds = 0.035f;
+
+        [Tooltip("Rendered points per simulated segment (enough for smooth coil turns).")]
+        [SerializeField, Range(1, 16)] private int coilDetail = 10;
+
         [Header("Resolution")]
         [SerializeField, Range(4, 64)] private int segments = 48;
 
@@ -59,11 +78,17 @@ namespace TechnicalAssessment.Simulation.Probes
         [SerializeField, Range(3, 16)] private int sides = 8;
 
         private Mesh mesh;
-        private Vector3[] centers;
+        private Vector3[] centers;   // simulated centre line (segments + 1)
+        private Vector3[] path;      // rendered line: smooth resample of the centre line + coil
+        private float[] pathLength;  // arc length along the resampled centre line
         private Vector3[] vertices;
         private Vector3[] normals;
         private int builtSegments;
         private int builtSides;
+        private int builtDetail;
+
+        /// <summary>How far the cable's outer surface reaches from its centre line.</summary>
+        private float Clearance => radius + coilRadius;
 
         private Vector3 lastStartPos;
         private Vector3 lastEndPos;
@@ -129,7 +154,7 @@ namespace TechnicalAssessment.Simulation.Probes
 
         private void EnsureMesh()
         {
-            if (mesh != null && builtSegments == segments && builtSides == sides) return;
+            if (mesh != null && builtSegments == segments && builtSides == sides && builtDetail == coilDetail) return;
 
             if (mesh == null)
             {
@@ -138,14 +163,17 @@ namespace TechnicalAssessment.Simulation.Probes
                 GetComponent<MeshFilter>().sharedMesh = mesh;
             }
 
-            int ringCount = segments + 1;
-            centers = new Vector3[ringCount];
+            centers = new Vector3[segments + 1];
+            int renderSegments = segments * coilDetail;
+            int ringCount = renderSegments + 1;
+            path = new Vector3[ringCount];
+            pathLength = new float[ringCount];
             vertices = new Vector3[ringCount * sides];
             normals = new Vector3[ringCount * sides];
 
-            var triangles = new int[segments * sides * 6];
+            var triangles = new int[renderSegments * sides * 6];
             int t = 0;
-            for (int s = 0; s < segments; s++)
+            for (int s = 0; s < renderSegments; s++)
             {
                 int ring = s * sides;
                 int next = ring + sides;
@@ -168,6 +196,7 @@ namespace TechnicalAssessment.Simulation.Probes
             mesh.triangles = triangles;
             builtSegments = segments;
             builtSides = sides;
+            builtDetail = coilDetail;
 
             var meshRenderer = GetComponent<MeshRenderer>();
             meshRenderer.shadowCastingMode = ShadowCastingMode.On;
@@ -187,7 +216,7 @@ namespace TechnicalAssessment.Simulation.Probes
             Vector3 p1 = p0 + start.TransformDirection(startDirection).normalized * tangentLength;
             Vector3 p2 = p3 + end.TransformDirection(endDirection).normalized * endTangentLength;
 
-            float minY = floorHeight + radius;
+            float minY = floorHeight + Clearance;
             for (int i = 0; i <= segments; i++)
             {
                 float u = (float)i / segments;
@@ -203,6 +232,7 @@ namespace TechnicalAssessment.Simulation.Probes
             }
 
             Smooth(minY);
+            BuildPath();
             BuildTube();
 
             lastStartPos = start.position;
@@ -242,30 +272,78 @@ namespace TechnicalAssessment.Simulation.Probes
         {
             if (obstacleLayers.value == 0) return point.y;
 
-            float bend = Mathf.Max(drapeBendRadius, radius);
+            float bend = Mathf.Max(drapeBendRadius, Clearance);
             var origin = new Vector3(point.x, point.y + obstacleProbeHeight, point.z);
             if (Physics.SphereCast(origin, bend, Vector3.down, out RaycastHit hit, obstacleProbeHeight, obstacleLayers, QueryTriggerInteraction.Ignore))
             {
                 // Bottom of the resting sphere, plus the cable's own radius.
-                float top = origin.y - hit.distance - bend + radius;
+                float top = origin.y - hit.distance - bend + Clearance;
                 if (top > point.y) return top;
             }
             return point.y;
         }
 
+        /// <summary>
+        /// Resamples the simulated centre line smoothly (Catmull-Rom) and winds the coil around
+        /// it: a helix in a twist-free frame, faded out over the straight run at each end.
+        /// </summary>
+        private void BuildPath()
+        {
+            int last = segments;
+            int k = 0;
+            for (int s = 0; s < segments; s++)
+            {
+                Vector3 a = centers[Mathf.Max(s - 1, 0)], b = centers[s], c = centers[s + 1], d = centers[Mathf.Min(s + 2, last)];
+                for (int j = 0; j < coilDetail; j++) path[k++] = CatmullRom(a, b, c, d, (float)j / coilDetail);
+            }
+            path[k] = centers[last];
+
+            pathLength[0] = 0f;
+            for (int i = 1; i < path.Length; i++) pathLength[i] = pathLength[i - 1] + Vector3.Distance(path[i - 1], path[i]);
+            if (coilRadius <= 0f) return;
+
+            float total = pathLength[path.Length - 1];
+            float fade = Mathf.Max(coilStraightEnds, 1e-4f);
+            float stretch = Mathf.Max(1f, total / coilRelaxedLength);
+            float pitch = coilPitch * stretch;                       // same number of turns
+            float coil = coilRadius / Mathf.Sqrt(stretch);           // turns flatten as they open up
+            Vector3 tangent = (path[1] - path[0]).normalized;
+            Vector3 normal = Vector3.Cross(tangent, Mathf.Abs(tangent.y) < 0.95f ? Vector3.up : Vector3.right).normalized;
+
+            // The first point is not moved, so start from it; each point is offset after its
+            // frame is advanced. Offsets are written in place: the frame uses the unwound line,
+            // so the previous point is remembered before it is changed.
+            Vector3 previous = path[0];
+            for (int i = 1; i < path.Length; i++)
+            {
+                Vector3 current = path[i];
+                Vector3 nextPoint = i < path.Length - 1 ? path[i + 1] : current;
+                Vector3 newTangent = (i < path.Length - 1 ? nextPoint - previous : current - previous).normalized;
+                if (newTangent.sqrMagnitude > 1e-8f) tangent = newTangent;
+                normal = Vector3.ProjectOnPlane(normal, tangent).normalized;
+                Vector3 binormal = Vector3.Cross(tangent, normal);
+
+                float along = pathLength[i];
+                float ends = Mathf.Min(along, total - along);
+                float amount = Mathf.SmoothStep(0f, 1f, ends / fade);
+                float angle = along / pitch * (Mathf.PI * 2f);
+                path[i] = current + (normal * Mathf.Cos(angle) + binormal * Mathf.Sin(angle)) * (coil * amount);
+                previous = current;
+            }
+        }
+
         private void BuildTube()
         {
             Matrix4x4 toLocal = transform.worldToLocalMatrix;
+            int last = path.Length - 1;
 
             // Parallel-transport a reference normal along the curve to avoid twisting.
-            Vector3 tangent = (centers[1] - centers[0]).normalized;
+            Vector3 tangent = (path[1] - path[0]).normalized;
             Vector3 normal = Vector3.Cross(tangent, Mathf.Abs(tangent.y) < 0.95f ? Vector3.up : Vector3.right).normalized;
 
-            for (int i = 0; i <= segments; i++)
+            for (int i = 0; i <= last; i++)
             {
-                Vector3 nextTangent = i < segments
-                    ? (centers[i + 1] - centers[i]).normalized
-                    : tangent;
+                Vector3 nextTangent = i < last ? (path[i + 1] - path[i]).normalized : tangent;
                 Vector3 avgTangent = (tangent + nextTangent).normalized;
                 if (avgTangent.sqrMagnitude < 1e-6f) avgTangent = tangent;
 
@@ -277,7 +355,7 @@ namespace TechnicalAssessment.Simulation.Probes
                 {
                     float angle = k * (Mathf.PI * 2f / sides);
                     Vector3 dir = normal * Mathf.Cos(angle) + binormal * Mathf.Sin(angle);
-                    vertices[ring + k] = toLocal.MultiplyPoint3x4(centers[i] + dir * radius);
+                    vertices[ring + k] = toLocal.MultiplyPoint3x4(path[i] + dir * radius);
                     normals[ring + k] = toLocal.MultiplyVector(dir).normalized;
                 }
 
@@ -287,6 +365,12 @@ namespace TechnicalAssessment.Simulation.Probes
             mesh.vertices = vertices;
             mesh.normals = normals;
             mesh.RecalculateBounds();
+        }
+
+        private static Vector3 CatmullRom(Vector3 a, Vector3 b, Vector3 c, Vector3 d, float t)
+        {
+            float t2 = t * t, t3 = t2 * t;
+            return 0.5f * (2f * b + (c - a) * t + (2f * a - 5f * b + 4f * c - d) * t2 + (3f * b - a - 3f * c + d) * t3);
         }
 
         private static Vector3 Bezier(Vector3 a, Vector3 b, Vector3 c, Vector3 d, float t)

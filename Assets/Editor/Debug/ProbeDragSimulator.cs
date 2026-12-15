@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using TechnicalAssessment.Core;
 using TechnicalAssessment.Simulation;
 using TechnicalAssessment.Simulation.Input;
+using TechnicalAssessment.Simulation.Measurement;
 using TechnicalAssessment.Simulation.Probes;
 using TechnicalAssessment.Simulation.UI;
 using TechnicalAssessment.Simulation.Wiring;
@@ -48,6 +49,7 @@ namespace TechnicalAssessment.EditorTools
         private static ProbeDragController controller;
         private static SimulationBootstrap bootstrap;
         private static NotepadView notepad;
+        private static MultimeterDisplayView display;
         private static Dictionary<ProbePolarity, ProbeView> probes;
         private static Dictionary<WireId, WireContactPoint> contacts;
         private static int stepIndex;
@@ -74,6 +76,7 @@ namespace TechnicalAssessment.EditorTools
 
             bootstrap = Object.FindFirstObjectByType<SimulationBootstrap>();
             notepad = Object.FindFirstObjectByType<NotepadView>();
+            display = Object.FindFirstObjectByType<MultimeterDisplayView>();
 
             probes = new Dictionary<ProbePolarity, ProbeView>();
             foreach (ProbeView p in Object.FindObjectsByType<ProbeView>()) probes[p.Polarity] = p;
@@ -136,7 +139,8 @@ namespace TechnicalAssessment.EditorTools
             {
                 controller.HandlePointer(new PointerSample(pointerId, to, PointerEventKind.Up));
             }
-            else if (frame >= DragFrames + MinSettleFrames && (!controller.IsBusy || frame >= DragFrames + MaxSettleFrames))
+            else if (frame >= DragFrames + MinSettleFrames
+                     && ((!controller.IsBusy && (display == null || !display.IsSettling)) || frame >= DragFrames + MaxSettleFrames))
             {
                 ProbeConnections c = controller.Connections;
                 float redMoved = (probes[ProbePolarity.Red].transform.position - redBefore).magnitude;
@@ -149,7 +153,7 @@ namespace TechnicalAssessment.EditorTools
                 }
                 int notes = notepad != null ? notepad.EntryCount : -1;
                 Debug.Log($"[DragSim] step {stepIndex + 1}: {step.Probe} -> {(step.Target == Target.Wire ? "Wire " + step.Wire : "empty table")} " +
-                          $"| now Red={c.Red} Black={c.Black} | {reading} | notes {notes} | {progress} " +
+                          $"| now Red={c.Red} Black={c.Black} | {reading} (LCD \"{(display != null ? display.ShownText : "?")}\") | notes {notes} | {progress} " +
                           $"|| expected {step.Expect} | red moved {redMoved * 1000f:0.0} mm");
                 ModelPreviewRenderer.CaptureMain($"Temp/DragSim_step{stepIndex + 1}.png");
 
