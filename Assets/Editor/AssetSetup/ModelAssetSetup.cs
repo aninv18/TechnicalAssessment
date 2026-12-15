@@ -6,17 +6,17 @@ using UnityEngine;
 namespace TechnicalAssessment.EditorTools
 {
     /// <summary>
-    /// One-click, re-runnable setup for the two supplied FBX models.
+    /// One-click, re-runnable setup for the supplied FBX models (and the probe model).
     /// The supplied files ship with no usable materials (the motor has one empty "FAN" slot,
     /// the multimeter embeds its textures), so this builds URP materials and prefabs
     /// that assign them, leaving the original FBX files untouched.
     /// </summary>
     public static class ModelAssetSetup
     {
-        private const string ModelsFolder = "Assets/Art/Models";
+        internal const string ModelsFolder = "Assets/Art/Models";
         private const string TexturesFolder = "Assets/Art/Textures/Multimeter";
-        private const string MaterialsFolder = "Assets/Art/Materials";
-        private const string PrefabsFolder = "Assets/Art/Prefabs";
+        internal const string MaterialsFolder = "Assets/Art/Materials";
+        internal const string PrefabsFolder = "Assets/Art/Prefabs";
 
         private const string MotorModelPath = ModelsFolder + "/CEILING_FAN_01.fbx";
         private const string MultimeterModelPath = ModelsFolder + "/Multimeter.fbx";
@@ -49,6 +49,8 @@ namespace TechnicalAssessment.EditorTools
 
             BuildPrefab(MotorModelPath, PrefabsFolder + "/Motor.prefab", "Motor", r => ResolveMotorMaterial(r.name, motorMaterials));
             BuildPrefab(MultimeterModelPath, PrefabsFolder + "/Multimeter.prefab", "Multimeter", _ => multimeter);
+
+            ProbeAssetSetup.Build(lit);
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -160,7 +162,7 @@ namespace TechnicalAssessment.EditorTools
             return null;
         }
 
-        private static Material Solid(string folder, string name, Shader lit, Color color, float metallic, float smoothness)
+        internal static Material Solid(string folder, string name, Shader lit, Color color, float metallic, float smoothness)
         {
             Material mat = GetOrCreateMaterial(folder + "/" + name + ".mat", lit);
             mat.SetColor("_BaseColor", color);
@@ -170,7 +172,7 @@ namespace TechnicalAssessment.EditorTools
             return mat;
         }
 
-        private static Material GetOrCreateMaterial(string path, Shader shader)
+        internal static Material GetOrCreateMaterial(string path, Shader shader)
         {
             EnsureFolder(System.IO.Path.GetDirectoryName(path).Replace('\\', '/'));
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -197,6 +199,12 @@ namespace TechnicalAssessment.EditorTools
 
         private static void ConfigureModel(string path, string sourceMaterialName, Material remap, float targetSize)
         {
+            ConfigureModel(path, targetSize, (sourceMaterialName, remap));
+        }
+
+        /// <summary>Import settings shared by all models, material remaps, and scale normalisation.</summary>
+        internal static void ConfigureModel(string path, float targetSize, params (string source, Material material)[] remaps)
+        {
             if (!(AssetImporter.GetAtPath(path) is ModelImporter importer))
             {
                 Debug.LogError("[ModelAssetSetup] Model missing: " + path);
@@ -209,7 +217,10 @@ namespace TechnicalAssessment.EditorTools
             importer.animationType = ModelImporterAnimationType.None;
             importer.isReadable = false;
             importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
-            importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), sourceMaterialName), remap);
+            foreach ((string source, Material material) in remaps)
+            {
+                importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), source), material);
+            }
             importer.SaveAndReimport();
 
             // Normalise scale so both models sit at real-world size next to each other.
@@ -276,12 +287,12 @@ namespace TechnicalAssessment.EditorTools
 
         // ---------------------------------------------------------------- helpers
 
-        private static Color Hex(string hex)
+        internal static Color Hex(string hex)
         {
             return ColorUtility.TryParseHtmlString("#" + hex, out Color c) ? c : Color.magenta;
         }
 
-        private static void EnsureFolder(string path)
+        internal static void EnsureFolder(string path)
         {
             if (AssetDatabase.IsValidFolder(path)) return;
             string parent = System.IO.Path.GetDirectoryName(path).Replace('\\', '/');

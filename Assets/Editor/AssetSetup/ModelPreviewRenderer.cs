@@ -81,6 +81,43 @@ namespace TechnicalAssessment.EditorTools
             }
         }
 
+        [MenuItem("Tools/Motor Sim/Debug/Render Scene Camera")]
+        public static void RenderSceneCamera()
+        {
+            Camera cam = Camera.main;
+            if (cam == null)
+            {
+                Debug.LogError("[ModelPreviewRenderer] No MainCamera in the open scene.");
+                return;
+            }
+            Capture(cam, 2400, 1080, "Temp/ScenePreview.png");
+        }
+
+        private static void Capture(Camera cam, int width, int height, string path)
+        {
+            var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            RenderTexture previousTarget = cam.targetTexture;
+            try
+            {
+                cam.targetTexture = rt;
+                cam.Render();
+                RenderTexture previous = RenderTexture.active;
+                RenderTexture.active = rt;
+                var tex = new Texture2D(width, height, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                tex.Apply();
+                RenderTexture.active = previous;
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                Debug.Log("[ModelPreviewRenderer] Wrote " + Path.GetFullPath(path));
+            }
+            finally
+            {
+                cam.targetTexture = previousTarget;
+                Object.DestroyImmediate(rt);
+            }
+        }
+
         private static Bounds CombinedBounds(GameObject root)
         {
             Renderer[] renderers = root.GetComponentsInChildren<Renderer>();
