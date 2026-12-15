@@ -12,6 +12,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace TechnicalAssessment.EditorTools
@@ -28,12 +29,15 @@ namespace TechnicalAssessment.EditorTools
         private const string PrefabsFolder = ModelAssetSetup.PrefabsFolder;
 
         // Layout (metres, table top at y = 0, camera looks along +Z).
-        private static readonly Vector3 MotorPosition = new Vector3(-0.11f, 0f, 0.07f);
-        private static readonly Vector3 MeterPosition = new Vector3(0.13f, 0f, 0.06f);
-        private const float MeterTilt = 62f;        // degrees back from upright
-        private const float MeterYaw = 14f;         // turn towards the motor
-        private const float CameraPitch = 36f;
-        private const float CameraFov = 36f;
+        private static readonly Vector3 MotorPosition = new Vector3(-0.12f, 0f, 0.09f);
+        private static readonly Vector3 MeterPosition = new Vector3(0.17f, 0f, 0.05f);
+        private const float MeterTilt = 90f;        // lying flat on its back, face up (as on a bench)
+        private const float MeterYaw = 10f;         // turn towards the motor
+        private const float CameraPitch = 44f;      // steeper, so the flat meter face reads well
+        private const float CameraFov = 34f;
+
+        private const string PostProcessProfilePath = "Assets/Settings/MotorTestPostProcess.asset";
+        private const string EnvironmentTextures = "Assets/Art/Textures/Environment";
         private const float TargetAspect = 2400f / 1080f;
 
         // Terminal block rows -> wires (measured from the model: black top, red middle, green bottom).
@@ -81,15 +85,14 @@ namespace TechnicalAssessment.EditorTools
 
             BuildLighting();
             BuildTable(lit);
+            BuildPostProcessing();
 
             // --- Motor, turned so the terminal block faces the camera (slightly towards the meter)
             var motor = (GameObject)PrefabUtility.InstantiatePrefab(motorPrefab);
             motor.transform.SetPositionAndRotation(MotorPosition, Quaternion.identity);
             FaceTerminalsTowards(motor, new Vector3(0.4f, 0f, -1f).normalized);
-
-            // Collider on the housing so the test leads drape over it rather than through it.
-            Transform housing = FindDeep(motor.transform, "HOUSING_DARK_BROWN");
-            if (housing != null) housing.gameObject.AddComponent<MeshCollider>();
+            RestOnTable(motor);
+            AddMotorColliders(motor);
 
             // --- Multimeter lying back on the table, face up towards the camera
             var meter = (GameObject)PrefabUtility.InstantiatePrefab(meterPrefab);
@@ -99,6 +102,11 @@ namespace TechnicalAssessment.EditorTools
                 Quaternion.AngleAxis(180f, Vector3.up);
             meter.transform.position = MeterPosition;
             RestOnTable(meter);
+            AddMeterCollider(meter);
+
+            Material contactShadow = ContactShadowMaterial(unlit);
+            AddContactShadow("Contact Shadow (motor)", motor, contactShadow, 1.12f, 0.6f);
+            AddContactShadow("Contact Shadow (meter)", meter, contactShadow, 1.18f, 0.55f);
 
             Transform socketVOhm = CreateSocket(meter, "Socket_VOhm (red)", SocketUvVOhm);
             Transform socketCom = CreateSocket(meter, "Socket_COM (black)", SocketUvCom);
@@ -116,9 +124,9 @@ namespace TechnicalAssessment.EditorTools
             // --- Camera framing the motor and meter; probes are then laid out in view
             Camera cam = BuildCamera(motor, meter);
 
-            // Probes resting on the table below the meter, tips pointing towards the motor.
-            ProbeView red = PlaceProbeInView(redPrefab, cam, new Vector2(0.56f, 0.20f), 16f);
-            ProbeView black = PlaceProbeInView(blackPrefab, cam, new Vector2(0.55f, 0.10f), 8f);
+            // Probes resting on open table in front of the meter, clear of the motor, tips pointing left.
+            ProbeView red = PlaceProbeInView(redPrefab, cam, new Vector2(0.60f, 0.24f), 22f);
+            ProbeView black = PlaceProbeInView(blackPrefab, cam, new Vector2(0.62f, 0.12f), 12f);
 
             Material cableRed = Load<Material>(ModelAssetSetup.MaterialsFolder + "/Probes/M_Cable_Red.mat");
             Material cableBlack = Load<Material>(ModelAssetSetup.MaterialsFolder + "/Probes/M_Cable_Black.mat");
@@ -136,33 +144,124 @@ namespace TechnicalAssessment.EditorTools
 
         // ---------------------------------------------------------------- environment
 
+        /// <summary>
+        /// Indoor-style lighting: warm key light with soft shadows (window), weak cool fill from
+        /// the opposite side, warm/neutral gradient ambient, and a reflection probe so metal parts
+        /// (brass, meter, probe tips) reflect the surroundings instead of looking flat.
+        /// </summary>
         private static void BuildLighting()
         {
-            var sun = new GameObject("Key Light").AddComponent<Light>();
-            sun.type = LightType.Directional;
-            sun.intensity = 1.25f;
-            sun.color = new Color(1f, 0.96f, 0.9f);
-            sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.75f;
-            sun.transform.rotation = Quaternion.Euler(52f, -28f, 0f);
+            var key = new GameObject("Key Light").AddComponent<Light>();
+            key.type = LightType.Directional;
+            key.intensity = 1.6f;
+            key.color = new Color(1f, 0.93f, 0.82f);
+            key.shadows = LightShadows.Soft;
+            key.shadowStrength = 0.88f;
+            key.shadowBias = 0.02f;
+            key.shadowNormalBias = 0.25f;
+            key.transform.rotation = Quaternion.Euler(50f, -35f, 0f);
+
+            var fill = new GameObject("Fill Light").AddComponent<Light>();
+            fill.type = LightType.Directional;
+            fill.intensity = 0.32f;
+            fill.color = new Color(0.78f, 0.86f, 1f);
+            fill.shadows = LightShadows.None;
+            fill.transform.rotation = Quaternion.Euler(30f, 145f, 0f);
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.62f, 0.6f, 0.58f);
-            RenderSettings.ambientEquatorColor = new Color(0.45f, 0.4f, 0.35f);
-            RenderSettings.ambientGroundColor = new Color(0.25f, 0.2f, 0.16f);
+            RenderSettings.ambientSkyColor = new Color(0.56f, 0.56f, 0.58f);
+            RenderSettings.ambientEquatorColor = new Color(0.42f, 0.37f, 0.32f);
+            RenderSettings.ambientGroundColor = new Color(0.2f, 0.16f, 0.12f);
+
+            var probeGo = new GameObject("Reflection Probe");
+            probeGo.transform.position = new Vector3(0f, 0.3f, 0.05f);
+            var probe = probeGo.AddComponent<ReflectionProbe>();
+            probe.mode = ReflectionProbeMode.Realtime;
+            probe.refreshMode = ReflectionProbeRefreshMode.OnAwake;  // rendered once at start
+            probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.AllFacesAtOnce;
+            probe.resolution = 128;
+            probe.size = new Vector3(2.5f, 1.2f, 2.5f);
+            probe.clearFlags = ReflectionProbeClearFlags.SolidColor;
+            probe.backgroundColor = new Color(0.52f, 0.47f, 0.42f); // warm room tone
+            probe.intensity = 0.9f;
         }
 
         private static void BuildTable(Shader lit)
         {
-            Material wood = ModelAssetSetup.Solid(ModelAssetSetup.MaterialsFolder + "/Environment",
-                "M_Placeholder_Table", lit, ModelAssetSetup.Hex("B07A45"), metallic: 0f, smoothness: 0.35f);
+            Material wood = ModelAssetSetup.GetOrCreateMaterial(ModelAssetSetup.MaterialsFolder + "/Environment/M_Table_Wood.mat", lit);
+            ModelAssetSetup.ConfigureTexture(EnvironmentTextures + "/T_TableWood_Albedo.png", isNormalMap: false, isSRGB: true);
+            ModelAssetSetup.ConfigureTexture(EnvironmentTextures + "/T_TableWood_Normal.png", isNormalMap: true, isSRGB: false);
+            ModelAssetSetup.ConfigureTexture(EnvironmentTextures + "/T_TableWood_MetallicSmoothness.png", isNormalMap: false, isSRGB: false);
+
+            wood.SetTexture("_BaseMap", Load<Texture2D>(EnvironmentTextures + "/T_TableWood_Albedo.png"));
+            wood.SetColor("_BaseColor", Color.white);
+            wood.SetTexture("_BumpMap", Load<Texture2D>(EnvironmentTextures + "/T_TableWood_Normal.png"));
+            wood.SetFloat("_BumpScale", 0.35f);
+            wood.EnableKeyword("_NORMALMAP");
+            wood.SetTexture("_MetallicGlossMap", Load<Texture2D>(EnvironmentTextures + "/T_TableWood_MetallicSmoothness.png"));
+            wood.SetFloat("_Smoothness", 1f);
+            wood.EnableKeyword("_METALLICSPECGLOSSMAP");
+            // 3 m x 2 m top with one texture tile per 0.5 m (planks ~17 cm wide, running away from the camera).
+            wood.SetTextureScale("_BaseMap", new Vector2(6f, 4f));
+            EditorUtility.SetDirty(wood);
 
             var table = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            table.name = "Table (placeholder)";
+            table.name = "Table";
             table.transform.position = new Vector3(0f, -0.02f, 0.3f);
             table.transform.localScale = new Vector3(3f, 0.04f, 2f);
             table.GetComponent<Renderer>().sharedMaterial = wood;
             table.isStatic = true;
+        }
+
+        /// <summary>
+        /// Film-like tone response instead of the default linear clip: ACES tonemapping, a little
+        /// exposure/contrast, soft vignette and faint bloom (picks up the lit LCD).
+        /// </summary>
+        private static void BuildPostProcessing()
+        {
+            VolumeProfile profile = Load<VolumeProfile>(PostProcessProfilePath);
+            if (profile == null)
+            {
+                profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(profile, PostProcessProfilePath);
+            }
+
+            Tonemapping tonemapping = GetOrAdd<Tonemapping>(profile);
+            tonemapping.mode.Override(TonemappingMode.ACES);
+
+            ColorAdjustments color = GetOrAdd<ColorAdjustments>(profile);
+            color.postExposure.Override(0.45f);
+            color.contrast.Override(10f);
+            color.saturation.Override(-6f);
+
+            Vignette vignette = GetOrAdd<Vignette>(profile);
+            vignette.intensity.Override(0.22f);
+            vignette.smoothness.Override(0.45f);
+
+            Bloom bloom = GetOrAdd<Bloom>(profile);
+            bloom.threshold.Override(1.1f);
+            bloom.intensity.Override(0.15f);
+            bloom.highQualityFiltering.Override(false);
+
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+
+            var volumeGo = new GameObject("Post Processing");
+            var volume = volumeGo.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.sharedProfile = profile;
+        }
+
+        private static T GetOrAdd<T>(VolumeProfile profile) where T : VolumeComponent
+        {
+            if (!profile.TryGet(out T component))
+            {
+                component = profile.Add<T>(true);
+                component.name = typeof(T).Name;
+                AssetDatabase.AddObjectToAsset(component, profile);
+            }
+            component.active = true;
+            return component;
         }
 
         private static Camera BuildCamera(params GameObject[] framed)
@@ -174,7 +273,8 @@ namespace TechnicalAssessment.EditorTools
             cam.nearClipPlane = 0.02f;
             cam.farClipPlane = 30f;
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.16f, 0.15f, 0.15f);
+            cam.backgroundColor = new Color(0.12f, 0.1f, 0.09f);
+            cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
 
             Bounds b = Bounds(framed);
             float halfVertical = CameraFov * 0.5f * Mathf.Deg2Rad;
@@ -205,6 +305,8 @@ namespace TechnicalAssessment.EditorTools
             for (int i = 0; i < contacts.Count; i++) contactArray.GetArrayElementAtIndex(i).objectReferenceValue = contacts[i];
 
             so.FindProperty("probeLayers").intValue = 1 << LayerMask.NameToLayer(SimulationLayers.Probe);
+            // Carried probes ride over the motor and meter (Default) and the motor's upper parts.
+            so.FindProperty("obstacleLayers").intValue = (1 << 0) | (1 << LayerMask.NameToLayer(SimulationLayers.ProbeObstacle));
             so.FindProperty("contactLayers").intValue = 1 << LayerMask.NameToLayer(SimulationLayers.WireContact);
             so.ApplyModifiedPropertiesWithoutUndo();
 
@@ -512,10 +614,103 @@ namespace TechnicalAssessment.EditorTools
 
         // ---------------------------------------------------------------- helpers
 
+        /// <summary>
+        /// Drops an object so its lowest vertex touches the table (y = 0). Uses the real mesh
+        /// vertices: renderer bounds are boxes around rotated meshes and leave visible gaps.
+        /// </summary>
         private static void RestOnTable(GameObject go)
         {
-            Bounds b = Bounds(go);
-            go.transform.position += Vector3.up * (0f - b.min.y);
+            float lowest = float.PositiveInfinity;
+            foreach (MeshFilter mf in go.GetComponentsInChildren<MeshFilter>())
+            {
+                if (mf.sharedMesh == null || mf.GetComponent<TextMeshPro>() != null) continue;
+                Matrix4x4 toWorld = mf.transform.localToWorldMatrix;
+                foreach (Vector3 v in mf.sharedMesh.vertices)
+                {
+                    float y = toWorld.MultiplyPoint3x4(v).y;
+                    if (y < lowest) lowest = y;
+                }
+            }
+            if (float.IsPositiveInfinity(lowest)) lowest = Bounds(go).min.y;
+            go.transform.position += Vector3.up * (0f - lowest);
+        }
+
+        /// <summary>
+        /// Housing: mesh collider (leads drape over it, probes ride over it). Stem, capacitor and
+        /// terminal block: one box on the ProbeObstacle layer (probes only; leads ignore it).
+        /// </summary>
+        private static void AddMotorColliders(GameObject motor)
+        {
+            Transform housing = FindDeep(motor.transform, "HOUSING_DARK_BROWN");
+            if (housing != null) housing.gameObject.AddComponent<MeshCollider>();
+
+            bool init = false;
+            Bounds upper = default;
+            foreach (Renderer r in motor.GetComponentsInChildren<Renderer>())
+            {
+                if (housing != null && r.transform == housing) continue;
+                if (r.bounds.max.y < 0.1f) continue; // screws on the housing rim
+                if (!init) { upper = r.bounds; init = true; }
+                else upper.Encapsulate(r.bounds);
+            }
+            if (!init) return;
+
+            var go = new GameObject("Upper Parts Collider") { layer = LayerMask.NameToLayer(SimulationLayers.ProbeObstacle) };
+            go.transform.SetParent(motor.transform, false);
+            go.transform.position = upper.center;
+            go.transform.rotation = Quaternion.identity;
+            var box = go.AddComponent<BoxCollider>();
+            box.size = new Vector3(upper.size.x / motor.transform.lossyScale.x, upper.size.y / motor.transform.lossyScale.y, upper.size.z / motor.transform.lossyScale.z) * 0.92f;
+        }
+
+        /// <summary>Box fitted to the meter body (BoxCollider sizes itself to the mesh bounds).</summary>
+        private static void AddMeterCollider(GameObject meter)
+        {
+            foreach (MeshFilter mf in meter.GetComponentsInChildren<MeshFilter>())
+            {
+                if (mf.name == "BODY") mf.gameObject.AddComponent<BoxCollider>();
+            }
+        }
+
+        private static Material ContactShadowMaterial(Shader unlit)
+        {
+            ModelAssetSetup.ConfigureTexture(EnvironmentTextures + "/T_ContactShadow.png", isNormalMap: false, isSRGB: false);
+            Material mat = ModelAssetSetup.GetOrCreateMaterial(ModelAssetSetup.MaterialsFolder + "/Environment/M_ContactShadow.mat", unlit);
+            mat.SetTexture("_BaseMap", Load<Texture2D>(EnvironmentTextures + "/T_ContactShadow.png"));
+            mat.SetColor("_BaseColor", new Color(0.05f, 0.03f, 0.02f, 1f));
+            // URP Unlit, transparent alpha blend, no depth write.
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 0f);
+            mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            mat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            mat.SetFloat("_ZWrite", 0f);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)RenderQueue.Transparent - 10;
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        /// <summary>
+        /// Soft darkening on the table under an object (ambient occlusion where it touches), which
+        /// is what makes objects read as resting on a surface. Sized from the object's footprint.
+        /// </summary>
+        private static void AddContactShadow(string name, GameObject target, Material material, float scale, float opacity)
+        {
+            Bounds b = Bounds(target);
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Object.DestroyImmediate(quad.GetComponent<Collider>());
+            quad.name = name;
+            quad.transform.position = new Vector3(b.center.x, 0.0006f, b.center.z);
+            quad.transform.rotation = Quaternion.Euler(90f, target.transform.eulerAngles.y, 0f);
+            quad.transform.localScale = new Vector3(b.size.x * scale, b.size.z * scale, 1f);
+            var renderer = quad.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            var block = new MaterialPropertyBlock();
+            block.SetColor("_BaseColor", new Color(0.05f, 0.03f, 0.02f, opacity));
+            renderer.SetPropertyBlock(block);
         }
 
         private static Bounds Bounds(params GameObject[] objects)

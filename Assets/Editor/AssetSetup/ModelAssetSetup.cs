@@ -68,7 +68,7 @@ namespace TechnicalAssessment.EditorTools
             ConfigureTexture(TexturesFolder + "/MULTIMETER_normal.png", isNormalMap: true, isSRGB: false);
         }
 
-        private static void ConfigureTexture(string path, bool isNormalMap, bool isSRGB)
+        internal static void ConfigureTexture(string path, bool isNormalMap, bool isSRGB)
         {
             if (!(AssetImporter.GetAtPath(path) is TextureImporter importer))
             {
@@ -123,16 +123,16 @@ namespace TechnicalAssessment.EditorTools
             string folder = MaterialsFolder + "/Motor";
             var mats = new Dictionary<string, Material>(StringComparer.Ordinal)
             {
-                ["Housing"] = Solid(folder, "M_Motor_Housing", lit, Hex("3A1A12"), metallic: 0.05f, smoothness: 0.62f),
+                ["Housing"] = Solid(folder, "M_Motor_Housing", lit, Hex("3B1D15"), metallic: 0f, smoothness: 0.7f),
                 ["Shaft"] = Solid(folder, "M_Motor_Shaft", lit, Hex("4B4F55"), metallic: 0.85f, smoothness: 0.55f),
-                ["Brass"] = Solid(folder, "M_Motor_Brass", lit, Hex("C9A04E"), metallic: 1f, smoothness: 0.65f),
+                ["Brass"] = Solid(folder, "M_Motor_Brass", lit, Hex("B8913F"), metallic: 1f, smoothness: 0.55f),
                 ["Nickel"] = Solid(folder, "M_Motor_Nickel", lit, Hex("B9BCC0"), metallic: 1f, smoothness: 0.7f),
-                ["TerminalBlock"] = Solid(folder, "M_Motor_TerminalBlock", lit, Hex("E4DDCB"), metallic: 0f, smoothness: 0.45f),
-                ["Capacitor"] = Solid(folder, "M_Motor_Capacitor", lit, Hex("9EA3A8"), metallic: 0.35f, smoothness: 0.5f),
-                ["WireRed"] = Solid(folder, "M_Wire_Red", lit, Hex("C4161C"), metallic: 0f, smoothness: 0.6f),
-                ["WireBlack"] = Solid(folder, "M_Wire_Black", lit, Hex("161616"), metallic: 0f, smoothness: 0.6f),
-                ["WireGreen"] = Solid(folder, "M_Wire_Green", lit, Hex("1E8C3A"), metallic: 0f, smoothness: 0.6f),
-                ["WireYellow"] = Solid(folder, "M_Wire_Yellow", lit, Hex("E3B814"), metallic: 0f, smoothness: 0.6f),
+                ["TerminalBlock"] = Solid(folder, "M_Motor_TerminalBlock", lit, Hex("DCD2BC"), metallic: 0f, smoothness: 0.35f),
+                ["Capacitor"] = Solid(folder, "M_Motor_Capacitor", lit, Hex("A4A8AD"), metallic: 0.6f, smoothness: 0.45f),
+                ["WireRed"] = Solid(folder, "M_Wire_Red", lit, Hex("B5161B"), metallic: 0f, smoothness: 0.45f),
+                ["WireBlack"] = Solid(folder, "M_Wire_Black", lit, Hex("161616"), metallic: 0f, smoothness: 0.45f),
+                ["WireGreen"] = Solid(folder, "M_Wire_Green", lit, Hex("1E7F37"), metallic: 0f, smoothness: 0.45f),
+                ["WireYellow"] = Solid(folder, "M_Wire_Yellow", lit, Hex("D4AC16"), metallic: 0f, smoothness: 0.45f),
             };
             return mats;
         }

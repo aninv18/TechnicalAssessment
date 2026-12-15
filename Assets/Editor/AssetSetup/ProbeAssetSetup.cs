@@ -19,11 +19,11 @@ namespace TechnicalAssessment.EditorTools
         internal static void Build(Shader lit)
         {
             string folder = ModelAssetSetup.MaterialsFolder + "/Probes";
-            Material red = ModelAssetSetup.Solid(folder, "M_Probe_Red", lit, ModelAssetSetup.Hex("C3141B"), metallic: 0f, smoothness: 0.58f);
-            Material black = ModelAssetSetup.Solid(folder, "M_Probe_Black", lit, ModelAssetSetup.Hex("171717"), metallic: 0f, smoothness: 0.52f);
+            Material red = ModelAssetSetup.Solid(folder, "M_Probe_Red", lit, ModelAssetSetup.Hex("B8141A"), metallic: 0f, smoothness: 0.45f);
+            Material black = ModelAssetSetup.Solid(folder, "M_Probe_Black", lit, ModelAssetSetup.Hex("181818"), metallic: 0f, smoothness: 0.42f);
             Material tip = ModelAssetSetup.Solid(folder, "M_Probe_Tip", lit, ModelAssetSetup.Hex("CDD0D4"), metallic: 1f, smoothness: 0.82f);
-            ModelAssetSetup.Solid(folder, "M_Cable_Red", lit, ModelAssetSetup.Hex("B3121A"), metallic: 0f, smoothness: 0.45f);
-            ModelAssetSetup.Solid(folder, "M_Cable_Black", lit, ModelAssetSetup.Hex("141414"), metallic: 0f, smoothness: 0.42f);
+            ModelAssetSetup.Solid(folder, "M_Cable_Red", lit, ModelAssetSetup.Hex("A8121A"), metallic: 0f, smoothness: 0.32f);
+            ModelAssetSetup.Solid(folder, "M_Cable_Black", lit, ModelAssetSetup.Hex("141414"), metallic: 0f, smoothness: 0.3f);
 
             ModelAssetSetup.ConfigureModel(ProbeModelPath, ProbeLength, ("ProbeBody", red), ("ProbeTip", tip));
 

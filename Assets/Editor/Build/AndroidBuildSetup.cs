@@ -21,9 +21,11 @@ namespace TechnicalAssessment.EditorTools
         private const int VersionCode = 1;
 
         private const string MobilePipelineAssetPath = "Assets/Settings/Mobile_RPAsset.asset";
+        private const string PcPipelineAssetPath = "Assets/Settings/PC_RPAsset.asset";
         private const string ApkPath = "Builds/Android/MotorMultimeterSim.apk";
 
-        private static bool buildQueued;
+        private static readonly System.TimeSpan RepeatGuard = System.TimeSpan.FromMinutes(2);
+        private static System.DateTime lastBuildFinishedUtc = System.DateTime.MinValue;
 
         [MenuItem("Tools/Motor Sim/Android/Apply Player Settings")]
         public static void ApplyPlayerSettings()
@@ -78,26 +80,45 @@ namespace TechnicalAssessment.EditorTools
 
             urp.renderScale = 1f;
             urp.msaaSampleCount = 4;
-            urp.shadowDistance = 3f;
             urp.supportsHDR = false;
+            EditorUtility.SetDirty(urp);
+
+            // Shadows for both pipeline assets (the editor previews through the PC one).
+            TuneShadows(urp);
+            TuneShadows(AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(PcPipelineAssetPath));
+        }
+
+        /// <summary>
+        /// The whole scene fits in ~1 m: a 3 m shadow distance with a single 2048 cascade gives
+        /// ~1.5 mm shadow texels, and small biases keep contact shadows attached (no gaps).
+        /// </summary>
+        private static void TuneShadows(UniversalRenderPipelineAsset urp)
+        {
+            if (urp == null) return;
+            urp.shadowDistance = 3f;
+            urp.shadowCascadeCount = 1;
+            urp.shadowDepthBias = 0.4f;
+            urp.shadowNormalBias = 0.4f;
+            var so = new SerializedObject(urp);
+            SerializedProperty resolution = so.FindProperty("m_MainLightShadowmapResolution");
+            if (resolution != null) resolution.intValue = 2048;
+            so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(urp);
         }
 
         /// <summary>
-        /// Applies the settings and builds the APK. The build is deferred to the next editor tick so
-        /// the menu command returns immediately (and cannot be re-triggered while it runs).
+        /// Applies the settings and builds the APK. Repeat requests that arrive while a build runs,
+        /// or within a short time after one finished (e.g. a remote command being retried), are ignored.
         /// </summary>
         [MenuItem("Tools/Motor Sim/Android/Build APK")]
         public static void BuildApk()
         {
-            if (buildQueued || BuildPipeline.isBuildingPlayer)
+            if (BuildPipeline.isBuildingPlayer || System.DateTime.UtcNow - lastBuildFinishedUtc < RepeatGuard)
             {
-                Debug.LogWarning("[AndroidBuildSetup] A build is already queued or running.");
+                Debug.LogWarning("[AndroidBuildSetup] A build is running or just finished; request ignored.");
                 return;
             }
-
-            buildQueued = true;
-            EditorApplication.delayCall += RunBuild;
+            RunBuild();
         }
 
         private static void RunBuild()
@@ -143,7 +164,7 @@ namespace TechnicalAssessment.EditorTools
             }
             finally
             {
-                buildQueued = false;
+                lastBuildFinishedUtc = System.DateTime.UtcNow;
             }
         }
 

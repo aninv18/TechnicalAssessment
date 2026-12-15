@@ -40,8 +40,14 @@ namespace TechnicalAssessment.Simulation.Probes
         [SerializeField, Min(0f)] private float snapRadiusInches = 0.2f;
 
         [Header("Drag space")]
-        [Tooltip("Height of the tip above the table while it is being carried.")]
-        [SerializeField] private float carryHeight = 0.09f;
+        [Tooltip("Height of the tip above the table while it is being carried over open table.")]
+        [SerializeField] private float carryHeight = 0.06f;
+
+        [Tooltip("Solid scene objects (motor, meter). A carried tip slides over their surface instead of passing behind or through them.")]
+        [SerializeField] private LayerMask obstacleLayers;
+
+        [Tooltip("Gap kept between a carried tip and an obstacle's surface (m).")]
+        [SerializeField, Min(0f)] private float obstacleClearance = 0.012f;
 
         [Tooltip("The carried tip is kept inside this box (world space).")]
         [SerializeField] private Bounds dragArea = new Bounds(new Vector3(0f, 0.1f, 0.05f), new Vector3(0.7f, 0.4f, 0.5f));
@@ -262,17 +268,32 @@ namespace TechnicalAssessment.Simulation.Probes
 
         // ---------------------------------------------------------------- helpers
 
+        /// <summary>
+        /// Where the carried tip goes for a screen point: on the carry plane over open table, or on
+        /// the surface of the motor / meter if that surface is in front of the plane point (so the
+        /// probe rides over objects rather than disappearing behind or inside them).
+        /// </summary>
         private bool TryProjectToCarryPlane(Vector2 screenPosition, out Vector3 world)
         {
             Ray ray = viewCamera.ScreenPointToRay(screenPosition);
             var plane = new Plane(Vector3.up, new Vector3(0f, carryHeight, 0f));
-            if (!plane.Raycast(ray, out float distance))
+            bool hitPlane = plane.Raycast(ray, out float planeDistance);
+
+            float maxDistance = hitPlane ? planeDistance : viewCamera.farClipPlane;
+            if (obstacleLayers.value != 0
+                && Physics.Raycast(ray, out RaycastHit hit, maxDistance, obstacleLayers, QueryTriggerInteraction.Ignore))
+            {
+                world = hit.point + (hit.normal + Vector3.up).normalized * obstacleClearance;
+                return true;
+            }
+
+            if (!hitPlane)
             {
                 world = default;
                 return false;
             }
 
-            world = dragArea.ClosestPoint(ray.GetPoint(distance));
+            world = dragArea.ClosestPoint(ray.GetPoint(planeDistance));
             return true;
         }
 

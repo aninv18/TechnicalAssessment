@@ -8,5 +8,8 @@ namespace TechnicalAssessment.Simulation
 
         /// <summary>Wire terminal trigger zones the probe tips are tested against.</summary>
         public const string WireContact = "WireContact";
+
+        /// <summary>Solid parts a carried probe must not pass through but cables may ignore (motor stem/terminal block).</summary>
+        public const string ProbeObstacle = "ProbeObstacle";
     }
 }
