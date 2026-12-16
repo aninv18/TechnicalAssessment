@@ -43,9 +43,6 @@ namespace TechnicalAssessment.Core
         public bool IsComplete => CurrentStepIndex >= steps.Length;
         public MeterReading Reading { get; private set; } = MeterReading.Open;
 
-        public MeasurementStep GetStep(int index) => steps[index];
-        public bool IsRecorded(int index) => recorded[index];
-
         public void UpdateProbes(WireId redWire, WireId blackWire)
         {
             red = redWire;

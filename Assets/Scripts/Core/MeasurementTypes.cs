@@ -66,7 +66,6 @@ namespace TechnicalAssessment.Core
 
         public WireId Red => red;
         public WireId Black => black;
-        public bool BothConnected => red != WireId.None && black != WireId.None;
 
         public WireId Get(ProbePolarity polarity) => polarity == ProbePolarity.Red ? red : black;
 

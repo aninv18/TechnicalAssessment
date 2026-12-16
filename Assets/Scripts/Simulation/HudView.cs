@@ -27,7 +27,6 @@ namespace TechnicalAssessment.Simulation
             public Image fill;
             public Outline outline;
             public TMP_Text label;
-            public Color color = Color.white;
         }
 
         [Header("Instructions")]
@@ -51,8 +50,12 @@ namespace TechnicalAssessment.Simulation
         [SerializeField] private ChoiceButton pass = new ChoiceButton();
         [SerializeField] private ChoiceButton fail = new ChoiceButton();
         [SerializeField] private Button submitButton;
+        [Tooltip("The one accent colour: primary actions and the selected answer.")]
+        [SerializeField] private Color accent = new Color(0.31f, 0.62f, 1f);
         [SerializeField] private Color idleFill = new Color(0.07f, 0.09f, 0.11f, 0.88f);
-        [SerializeField] private Color selectedLabel = Color.white;
+        [SerializeField] private Color idleLabel = new Color(0.93f, 0.94f, 0.95f);
+        [SerializeField] private Color idleOutline = new Color(1f, 1f, 1f, 0.22f);
+        [SerializeField] private Color selectedLabel = new Color(0.07f, 0.08f, 0.09f);
 
         [Header("Result card")]
         [SerializeField] private GameObject resultRoot;
@@ -82,8 +85,6 @@ namespace TechnicalAssessment.Simulation
         public event Action SubmitClicked;
         public event Action ResetProbesClicked;
         public event Action RestartClicked;
-
-        public int NoteCount => notesUsed;
 
         private void Awake()
         {
@@ -245,9 +246,9 @@ namespace TechnicalAssessment.Simulation
 
         private void ApplyChoice(ChoiceButton choice, bool selected)
         {
-            if (choice.fill != null) choice.fill.color = selected ? choice.color : idleFill;
-            if (choice.outline != null) choice.outline.effectColor = selected ? Color.white : choice.color;
-            if (choice.label != null) choice.label.color = selected ? selectedLabel : choice.color;
+            if (choice.fill != null) choice.fill.color = selected ? accent : idleFill;
+            if (choice.outline != null) choice.outline.effectColor = selected ? accent : idleOutline;
+            if (choice.label != null) choice.label.color = selected ? selectedLabel : idleLabel;
             if (choice.button != null) choice.button.transform.localScale = selected ? Vector3.one * 1.06f : Vector3.one;
         }
 

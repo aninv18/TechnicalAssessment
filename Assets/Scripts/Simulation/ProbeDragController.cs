@@ -89,19 +89,15 @@ namespace TechnicalAssessment.Simulation
 
         public ProbeConnections Connections { get; } = new ProbeConnections();
 
-        public float FingerOffsetPixels => fingerOffsetInches * pixelsPerInch;
+        // A quick touch that didn't pick up a probe (screen position).
+        public event System.Action<Vector2> SceneTapped;
 
-        public bool IsBusy
-        {
-            get
-            {
-                for (int i = 0; i < slots.Length; i++)
-                {
-                    if (slots[i].IsHeld || slots[i].AwaitingContactCheck || !slots[i].View.IsSettled) return true;
-                }
-                return false;
-            }
-        }
+        // Touches this returns true for are treated as taps, never as grabbing a probe (e.g. the meter dial).
+        public System.Func<Vector2, bool> TapPriority { get; set; }
+
+        private int tapPointer = NoPointer;
+        private Vector2 tapStart;
+        private float tapTime;
 
         private void Awake()
         {
@@ -167,6 +163,13 @@ namespace TechnicalAssessment.Simulation
                     break;
                 case PointerEventKind.Up:
                     if (slot != null) EndDrag(slot);
+                    else if (sample.Id == tapPointer)
+                    {
+                        // a short touch that picked no probe is a tap on the scene (e.g. the meter dial)
+                        bool still = (sample.Position - tapStart).sqrMagnitude < Mathf.Pow(0.15f * pixelsPerInch, 2f);
+                        if (still && Time.unscaledTime - tapTime < 0.5f) SceneTapped?.Invoke(sample.Position);
+                        tapPointer = NoPointer;
+                    }
                     break;
             }
         }
@@ -189,9 +192,17 @@ namespace TechnicalAssessment.Simulation
         {
             if (IsOverUi(pointerId, screenPosition)) return;
 
-            ProbeView picked = picker.Pick(screenPosition, pickToleranceInches * pixelsPerInch);
+            bool tapFirst = TapPriority != null && TapPriority(screenPosition);
+            ProbeView picked = tapFirst ? null : picker.Pick(screenPosition, pickToleranceInches * pixelsPerInch);
             ProbeSlot slot = FindSlot(picked);
-            if (slot == null || slot.IsHeld) return; // one finger per probe
+            if (slot == null)
+            {
+                tapPointer = pointerId;
+                tapStart = screenPosition;
+                tapTime = Time.unscaledTime;
+                return;
+            }
+            if (slot.IsHeld) return; // one finger per probe
 
             slot.PointerId = pointerId;
             slot.AwaitingContactCheck = false;
