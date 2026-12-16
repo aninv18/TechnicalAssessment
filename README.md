@@ -138,7 +138,7 @@ It simulates only while an end is moving.
   - both correct steps, which give 300 Ω and 400 Ω and add the notepad lines;
   - re-touching after completion.
 - The verdict flow was checked: PASS → SUBMIT gives "Good Job!", FAIL → SUBMIT gives "Not Correct!", and RESTART returns to step 1 with the meter off.
-- Android release build installed and run on a phone.
+- Android release build (IL2CPP, ARM64) produced from the Android build profile.
 
 ---
 
