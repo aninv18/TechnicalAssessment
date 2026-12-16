@@ -294,8 +294,8 @@ namespace TechnicalAssessment.Simulation
                 readings += WireName(nominal[i].RedWire) + " + " + WireName(nominal[i].BlackWire) + " = " + FormatValue(nominal[i].Ohms);
             }
             return expectedVerdict == AssessmentVerdict.Pass
-                ? readings + ": both windings are within spec, so the motor passes."
-                : readings + ": the windings are out of spec, so the motor fails.";
+                ? readings + "\nBoth windings are within spec."
+                : readings + "\nThe windings are out of spec.";
         }
 
         private void CloseAssessment()
